@@ -4,7 +4,7 @@ import { CalendarClock, ChevronRight, ClipboardCheck, HardHat, MapPin, Phone } f
 import { EmptyState } from "@/components/app/empty-state";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { formatDate, formatTime, todayISO } from "@/lib/format";
 import { JOB_STATUS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -14,11 +14,11 @@ export const metadata: Metadata = { title: "My jobs" };
 
 export default async function MyJobsPage() {
   const user = await requireUser();
-  const supabase = await createClient();
+  const db = await createClient();
   const today = todayISO();
 
   // Staff see every live job here (useful for testing what operators see).
-  const jobsQuery = supabase.from("operator_jobs").select("*").in("status", ["scheduled", "active", "completed"]).order("start_date");
+  const jobsQuery = db.from("operator_jobs").select("*").in("status", ["scheduled", "active", "completed"]).order("start_date");
   if (user.role === "operator" && !user.operatorId) {
     {
       return (
@@ -28,8 +28,8 @@ export default async function MyJobsPage() {
   }
   const [{ data: jobs }, { data: equipment }, { data: cards }] = await Promise.all([
     jobsQuery,
-    supabase.from("operator_job_equipment").select("*"),
-    supabase.from("job_cards").select("id, job_id, card_number, work_date, status, locked, total_hours").order("work_date", { ascending: false }).limit(60),
+    db.from("operator_job_equipment").select("*"),
+    db.from("job_cards").select("id, job_id, card_number, work_date, status, locked, total_hours").order("work_date", { ascending: false }).limit(60),
   ]);
 
   const list = (jobs ?? []).map((j) => ({

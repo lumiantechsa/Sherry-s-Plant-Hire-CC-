@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { invoiceQuery, type InvoiceFilters } from "@/lib/invoice-filters";
 import { INVOICE_STATUS, INVOICE_STATUSES } from "@/lib/constants";
 import { formatDate, formatMoney, todayISO } from "@/lib/format";
@@ -34,10 +34,10 @@ const QUICK = [
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<InvoiceFilters> }) {
   const user = await requireUser(STAFF);
   const f = await searchParams;
-  const supabase = await createClient();
+  const db = await createClient();
   const [{ data }, { data: customers }] = await Promise.all([
-    invoiceQuery(supabase, f, "id, invoice_number, status, invoice_date, due_date, customer_name, total, amount_paid, purchase_order_number, accounting_exported_at, jobs(id, job_number)"),
-    supabase.from("customers").select("id, name").order("name"),
+    invoiceQuery(db, f, "id, invoice_number, status, invoice_date, due_date, customer_name, total, amount_paid, purchase_order_number, accounting_exported_at, jobs(id, job_number)"),
+    db.from("customers").select("id, name").order("name"),
   ]);
   const rows = (data ?? []) as unknown as Row[];
   const live = rows.filter((r) => r.status !== "cancelled");

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/page-header";
 import { requireUser, ADMIN } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { publicLogoUrl } from "@/lib/branding";
 import { aiConfigured } from "@/lib/ai/openai";
 import { formatDateTime } from "@/lib/format";
@@ -11,8 +11,8 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await requireUser(ADMIN);
-  const supabase = await createClient();
-  const { data: s } = await supabase.from("company_settings").select("*").eq("id", 1).single();
+  const db = await createClient();
+  const { data: s } = await db.from("company_settings").select("*").eq("id", 1).single();
   if (!s) throw new Error("Company settings missing");
   return (
     <div>

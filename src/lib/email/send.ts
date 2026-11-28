@@ -1,6 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 import { htmlToText, type EmailBrand } from "./templates";
 import { publicLogoUrl } from "@/lib/branding";
 
@@ -40,8 +40,8 @@ function provider(): EmailProvider | null {
   return null;
 }
 
-export async function loadEmailBrand(supabase: SupabaseServer): Promise<EmailBrand & { fromName: string; replyTo: string | null }> {
-  const { data: s } = await supabase.from("company_settings").select("*").eq("id", 1).single();
+export async function loadEmailBrand(db: DbServer): Promise<EmailBrand & { fromName: string; replyTo: string | null }> {
+  const { data: s } = await db.from("company_settings").select("*").eq("id", 1).single();
   return {
     companyName: s?.company_name ?? "Sherry's Plant Hire CC",
     tagline: s?.tagline ?? "",
@@ -56,11 +56,11 @@ export async function loadEmailBrand(supabase: SupabaseServer): Promise<EmailBra
 
 /**
  * Sends a transactional email and records the outcome in email_logs.
- * Without RESEND_API_KEY, development records a "simulated" send and
- * production records a failure — nothing is silently dropped.
+ * Without RESEND_API_KEY / EMAIL_FROM_ADDRESS the send is recorded as
+ * "simulated" (clearly labelled in the UI) — nothing is silently dropped.
  */
 export async function sendLoggedEmail(
-  supabase: SupabaseServer,
+  db: DbServer,
   userId: string,
   msg: {
     type: EmailType;
@@ -81,13 +81,9 @@ export async function sendLoggedEmail(
   let providerId: string | null = null;
 
   if (!p || !fromAddress) {
-    if (process.env.NODE_ENV !== "production") {
-      status = "simulated";
-      console.info(`[email:simulated] ${msg.type} → ${msg.to}: ${msg.subject}`);
-    } else {
-      status = "failed";
-      error = "Email is not configured (RESEND_API_KEY / EMAIL_FROM_ADDRESS).";
-    }
+    // Built-in mode: no email provider configured, so the send is recorded as simulated.
+    status = "simulated";
+    console.info(`[email:simulated] ${msg.type} → ${msg.to}: ${msg.subject}`);
   } else {
     try {
       const res = await p.send({
@@ -107,7 +103,7 @@ export async function sendLoggedEmail(
     }
   }
 
-  await supabase.from("email_logs").insert({
+  await db.from("email_logs").insert({
     email_type: msg.type,
     recipient: msg.to,
     subject: msg.subject.slice(0, 300),

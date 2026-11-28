@@ -10,7 +10,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { EQUIPMENT_STATUS, type EquipmentStatus } from "@/lib/constants";
 import { daysBetween, formatDate, formatMoney, todayISO } from "@/lib/format";
 import { first } from "@/lib/utils";
@@ -19,25 +19,25 @@ export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const user = await requireUser(STAFF);
-  const supabase = await createClient();
+  const db = await createClient();
   const today = todayISO();
   const monthStart = `${today.slice(0, 7)}-01`;
   const isAdmin = user.role === "admin";
 
   const [branding, active, todayJobs, equipment, openCards, awaiting, drafts, monthInvoices, activity] = await Promise.all([
     getBranding(),
-    supabase
+    db
       .from("jobs")
       .select("id, job_number, start_date, status, site_name, customers(name), operators(full_name), job_equipment(sort_order, equipment(name))")
       .eq("status", "active")
       .order("start_date"),
-    supabase.from("jobs").select("id", { count: "exact", head: true }).in("status", ["scheduled", "active"]).lte("start_date", today).or(`expected_end_date.gte.${today},expected_end_date.is.null`),
-    supabase.from("equipment").select("status").eq("is_active", true),
-    supabase.from("job_cards").select("id", { count: "exact", head: true }).eq("status", "open"),
-    supabase.from("jobs_awaiting_invoice").select("*").order("completed_at"),
-    supabase.from("invoices").select("id", { count: "exact", head: true }).in("status", ["draft", "awaiting_approval"]),
-    supabase.from("invoices").select("total, status").gte("invoice_date", monthStart).not("invoice_number", "is", null).neq("status", "cancelled"),
-    supabase
+    db.from("jobs").select("id", { count: "exact", head: true }).in("status", ["scheduled", "active"]).lte("start_date", today).or(`expected_end_date.gte.${today},expected_end_date.is.null`),
+    db.from("equipment").select("status").eq("is_active", true),
+    db.from("job_cards").select("id", { count: "exact", head: true }).eq("status", "open"),
+    db.from("jobs_awaiting_invoice").select("*").order("completed_at"),
+    db.from("invoices").select("id", { count: "exact", head: true }).in("status", ["draft", "awaiting_approval"]),
+    db.from("invoices").select("total, status").gte("invoice_date", monthStart).not("invoice_number", "is", null).neq("status", "cancelled"),
+    db
       .from("audit_logs")
       .select("id, occurred_at, actor_name, entity_type, entity_id, entity_label, action, summary, changes")
       .or(ACTIVITY_FILTER)

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser, isStaff } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { buildReports } from "@/lib/reports";
 import { toCsv } from "@/lib/csv";
 import { todayISO } from "@/lib/format";
@@ -16,8 +16,8 @@ export async function GET(request: NextRequest) {
   if (FINANCE.has(report) && !isAdmin) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
   const date = (v: string | null, d: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : d);
   const filters = { from: date(sp.get("from"), todayISO(-29)), to: date(sp.get("to"), todayISO()), customer: sp.get("customer") || undefined, equipment: sp.get("equipment") || undefined };
-  const supabase = await createClient();
-  const r = await buildReports(supabase, filters, isAdmin);
+  const db = await createClient();
+  const r = await buildReports(db, filters, isAdmin);
   const f2 = (n: number) => n.toFixed(2);
   const tables: Record<string, (string | number | null)[][]> = {
     revenue_month: [["Month", "Invoices", "Revenue excl VAT", "Revenue incl VAT"], ...r.revenueByMonth.map((m) => [m.month, m.count, f2(m.excl), f2(m.incl)])],

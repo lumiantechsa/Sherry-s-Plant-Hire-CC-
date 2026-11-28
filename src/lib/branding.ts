@@ -1,7 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
-import { publicEnv } from "@/lib/env";
+import { createClient } from "@/lib/db/server";
 
 export interface Branding {
   companyName: string;
@@ -12,12 +11,12 @@ export interface Branding {
 
 export function publicLogoUrl(path: string | null | undefined) {
   if (!path) return null;
-  return `${publicEnv.supabaseUrl()}/storage/v1/object/public/branding/${path}`;
+  return `/api/files/branding/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export const getBranding = cache(async (): Promise<Branding> => {
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("get_branding");
+  const db = await createClient();
+  const { data } = await db.rpc("get_branding");
   const row = Array.isArray(data) ? data[0] : data;
   return {
     companyName: row?.company_name ?? "Sherry's Plant Hire CC",

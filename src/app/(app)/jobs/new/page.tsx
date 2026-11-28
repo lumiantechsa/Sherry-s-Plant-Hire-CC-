@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/page-header";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { todayISO } from "@/lib/format";
 import { JobForm } from "../job-form";
 import { loadJobFormData } from "../form-data";
@@ -11,8 +11,8 @@ export const metadata: Metadata = { title: "New job" };
 export default async function NewJobPage({ searchParams }: { searchParams: Promise<{ customer?: string }> }) {
   await requireUser(STAFF);
   const { customer } = await searchParams;
-  const supabase = await createClient();
-  const data = await loadJobFormData(supabase);
+  const db = await createClient();
+  const data = await loadJobFormData(db);
   const preset = data.customers.find((c) => c.id === customer);
   return (
     <div>

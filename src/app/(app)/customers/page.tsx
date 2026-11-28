@@ -9,7 +9,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { escapeFilterValue } from "@/lib/utils";
 import { formatDate, formatMoney } from "@/lib/format";
 
@@ -18,13 +18,13 @@ export const metadata: Metadata = { title: "Customers" };
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string }> }) {
   const user = await requireUser(STAFF);
   const { q = "", show = "active" } = await searchParams;
-  const supabase = await createClient();
+  const db = await createClient();
 
-  let query = supabase.from("customers").select("id, name, contact_person, phone, email, is_active, payment_terms_days").order("name");
+  let query = db.from("customers").select("id, name, contact_person, phone, email, is_active, payment_terms_days").order("name");
   if (show !== "all") query = query.eq("is_active", true);
   const term = escapeFilterValue(q);
   if (term) query = query.or(`name.ilike.%${term}%,contact_person.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
-  const [{ data: customers }, { data: summaries }] = await Promise.all([query, supabase.from("customer_summary").select("*")]);
+  const [{ data: customers }, { data: summaries }] = await Promise.all([query, db.from("customer_summary").select("*")]);
   const summary = new Map((summaries ?? []).map((s) => [s.id, s]));
   const showMoney = user.role === "admin";
 

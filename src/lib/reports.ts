@@ -1,5 +1,5 @@
 import "server-only";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 import { first } from "@/lib/utils";
 import { entryHours } from "@/lib/billing/calculate";
 import { daysBetween } from "@/lib/format";
@@ -8,8 +8,8 @@ export interface ReportFilters { from: string; to: string; customer?: string; eq
 
 const num = (v: unknown) => (v == null ? null : Number(v));
 
-export async function buildReports(supabase: SupabaseServer, f: ReportFilters, includeFinance: boolean) {
-  let invQ = supabase
+export async function buildReports(db: DbServer, f: ReportFilters, includeFinance: boolean) {
+  let invQ = db
     .from("invoices")
     .select("id, customer_id, customer_name, invoice_date, subtotal, total, status, approved_at, created_at, jobs(completed_at, actual_completion_date), invoice_items(equipment_id, amount, line_type)")
     .not("invoice_number", "is", null)
@@ -18,7 +18,7 @@ export async function buildReports(supabase: SupabaseServer, f: ReportFilters, i
     .lte("invoice_date", f.to);
   if (f.customer) invQ = invQ.eq("customer_id", f.customer);
 
-  let cardQ = supabase
+  let cardQ = db
     .from("job_cards")
     .select("id, work_date, status, total_hours, operator_id, operators(full_name), job_card_entries(entry_type, equipment_id, hours, meter_start, meter_finish), jobs!inner(id, customer_id, customers(name))")
     .neq("status", "open")
@@ -26,7 +26,7 @@ export async function buildReports(supabase: SupabaseServer, f: ReportFilters, i
     .lte("work_date", f.to);
   if (f.customer) cardQ = cardQ.eq("jobs.customer_id", f.customer);
 
-  let jobQ = supabase
+  let jobQ = db
     .from("jobs")
     .select("id, status, customer_id, customers(name), start_date, actual_completion_date, job_equipment(equipment_id)")
     .neq("status", "cancelled")
@@ -37,8 +37,8 @@ export async function buildReports(supabase: SupabaseServer, f: ReportFilters, i
     includeFinance ? invQ : Promise.resolve({ data: [] as never[] }),
     cardQ,
     jobQ,
-    supabase.from("equipment").select("id, name, asset_number").eq("is_active", true).order("asset_number"),
-    supabase.from("jobs_awaiting_invoice").select("id"),
+    db.from("equipment").select("id, name, asset_number").eq("is_active", true).order("asset_number"),
+    db.from("jobs_awaiting_invoice").select("id"),
   ]);
   const eqName = new Map((equipment ?? []).map((e) => [e.id, `${e.name} (${e.asset_number})`]));
   const periodDays = Math.max(1, daysBetween(f.from, f.to) + 1);

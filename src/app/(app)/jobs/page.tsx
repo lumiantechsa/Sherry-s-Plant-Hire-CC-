@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { JOB_STATUS, JOB_STATUSES, type JobStatus } from "@/lib/constants";
 import { cn, escapeFilterValue, first } from "@/lib/utils";
 import { formatDate, formatTime } from "@/lib/format";
@@ -31,9 +31,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   await requireUser(STAFF);
   const sp = await searchParams;
   const tab = TABS.find((t) => t.key === sp.tab) ?? TABS[0];
-  const supabase = await createClient();
+  const db = await createClient();
 
-  let query = supabase
+  let query = db
     .from("jobs")
     .select("id, job_number, status, site_name, start_date, start_time, expected_end_date, purchase_order_number, customers(id, name), operators(full_name), job_equipment(sort_order, equipment(name, asset_number))")
     .order("start_date", { ascending: false, nullsFirst: true })
@@ -47,7 +47,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const term = escapeFilterValue(sp.q ?? "");
   if (term) query = query.or(`job_number.ilike.%${term}%,site_name.ilike.%${term}%,purchase_order_number.ilike.%${term}%,customer_reference.ilike.%${term}%`);
 
-  const [{ data: jobs }, { data: customers }] = await Promise.all([query, supabase.from("customers").select("id, name").order("name")]);
+  const [{ data: jobs }, { data: customers }] = await Promise.all([query, db.from("customers").select("id, name").order("name")]);
 
   return (
     <div>

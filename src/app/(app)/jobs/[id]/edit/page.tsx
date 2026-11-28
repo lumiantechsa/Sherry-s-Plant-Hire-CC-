@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/page-header";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { JobForm } from "../../job-form";
 import { loadJobFormData } from "../../form-data";
 
@@ -11,16 +11,16 @@ export const metadata: Metadata = { title: "Edit job" };
 export default async function EditJobPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(STAFF);
   const { id } = await params;
-  const supabase = await createClient();
+  const db = await createClient();
   const [{ data: job }, data] = await Promise.all([
-    supabase.from("jobs").select("*, job_equipment(*)").eq("id", id).maybeSingle(),
-    loadJobFormData(supabase),
+    db.from("jobs").select("*, job_equipment(*)").eq("id", id).maybeSingle(),
+    loadJobFormData(db),
   ]);
   if (!job) notFound();
   if (["invoiced", "cancelled"].includes(job.status)) redirect(`/jobs/${id}`);
   // Include the job's own customer even if archived
   if (!data.customers.some((c) => c.id === job.customer_id)) {
-    const { data: c } = await supabase.from("customers").select("id, name, contact_person, phone, default_transport_rate").eq("id", job.customer_id).single();
+    const { data: c } = await db.from("customers").select("id, name, contact_person, phone, default_transport_rate").eq("id", job.customer_id).single();
     if (c) data.customers.unshift(c);
   }
   return (

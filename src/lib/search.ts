@@ -1,5 +1,5 @@
 import "server-only";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 import { escapeFilterValue, first } from "@/lib/utils";
 import { formatMoney } from "@/lib/format";
 import { INVOICE_STATUS, JOB_STATUS, EQUIPMENT_STATUS } from "@/lib/constants";
@@ -12,35 +12,35 @@ export interface SearchResult {
   href: string;
 }
 
-export async function globalSearch(supabase: SupabaseServer, raw: string, perType = 5): Promise<SearchResult[]> {
+export async function globalSearch(db: DbServer, raw: string, perType = 5): Promise<SearchResult[]> {
   const term = escapeFilterValue(raw).slice(0, 80);
   if (term.length < 2) return [];
   const p = `%${term}%`;
 
   const [customers, jobs, invoices, equipment, cards] = await Promise.all([
-    supabase
+    db
       .from("customers")
       .select("id, name, contact_person, phone, email")
       .or(`name.ilike.${p},contact_person.ilike.${p},email.ilike.${p},phone.ilike.${p},vat_number.ilike.${p}`)
       .limit(perType),
-    supabase
+    db
       .from("jobs")
       .select("id, job_number, status, site_name, purchase_order_number, contact_person, customers(name)")
       .or(`job_number.ilike.${p},purchase_order_number.ilike.${p},customer_reference.ilike.${p},site_name.ilike.${p},contact_person.ilike.${p}`)
       .order("created_at", { ascending: false })
       .limit(perType),
-    supabase
+    db
       .from("invoices")
       .select("id, invoice_number, status, customer_name, total, purchase_order_number")
       .or(`invoice_number.ilike.${p},customer_name.ilike.${p},purchase_order_number.ilike.${p}`)
       .order("created_at", { ascending: false })
       .limit(perType),
-    supabase
+    db
       .from("equipment")
       .select("id, name, asset_number, registration_number, status")
       .or(`name.ilike.${p},asset_number.ilike.${p},registration_number.ilike.${p},serial_number.ilike.${p},make.ilike.${p},model.ilike.${p}`)
       .limit(perType),
-    supabase.from("job_cards").select("id, card_number, work_date, status").ilike("card_number", p).limit(3),
+    db.from("job_cards").select("id, card_number, work_date, status").ilike("card_number", p).limit(3),
   ]);
 
   const results: SearchResult[] = [];

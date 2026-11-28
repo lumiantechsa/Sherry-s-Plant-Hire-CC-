@@ -2,9 +2,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { rateLimit } from "@/lib/rate-limit";
-import { publicEnv } from "@/lib/env";
 import { homeFor, type Role } from "@/lib/auth";
 import type { ActionState } from "@/lib/action-state";
 
@@ -33,22 +32,22 @@ export async function signIn(_prev: ActionState, formData: FormData): Promise<Ac
   const limit = rateLimit(`login:${ip}:${parsed.data.email}`, 8, 10 * 60_000);
   if (!limit.ok) return { error: "Too many sign-in attempts. Please wait a few minutes and try again." };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
+  const db = await createClient();
+  const { data, error } = await db.auth.signInWithPassword(parsed.data);
   if (error || !data.user) return { error: "Incorrect email or password." };
 
-  const { data: profile } = await supabase.from("profiles").select("role, is_active").eq("id", data.user.id).maybeSingle();
+  const { data: profile } = await db.from("profiles").select("role, is_active").eq("id", data.user.id).maybeSingle();
   if (!profile || !profile.is_active) {
-    await supabase.auth.signOut();
+    await db.auth.signOut();
     return { error: "This account has been disabled. Please contact management." };
   }
-  await supabase.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", data.user.id);
+  await db.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", data.user.id);
   redirect(safeNext(formData.get("next")) ?? homeFor(profile.role as Role));
 }
 
 export async function signOut() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  const db = await createClient();
+  await db.auth.signOut();
   redirect("/login");
 }
 
@@ -57,12 +56,9 @@ export async function requestPasswordReset(_prev: ActionState, formData: FormDat
   if (!z.email().safeParse(email).success) return { error: "Enter a valid email address" };
   const ip = await clientIp();
   if (!rateLimit(`reset:${ip}`, 5, 15 * 60_000).ok) return { error: "Too many requests. Please try again later." };
-  const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${publicEnv.appUrl()}/auth/confirm?next=/reset-password`,
-  });
-  // Same response whether or not the account exists.
-  return { message: "If that email has an account, a reset link is on its way." };
+  // Built-in version: there is no outbound email, so management resets passwords under Users.
+  void email;
+  return { message: "Please ask management (Ahmed) to set a temporary password for you under Users." };
 }
 
 export async function updatePassword(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -70,8 +66,8 @@ export async function updatePassword(_prev: ActionState, formData: FormData): Pr
   const confirm = String(formData.get("confirm") ?? "");
   if (password.length < 10) return { error: "Use at least 10 characters." };
   if (password !== confirm) return { error: "Passwords do not match." };
-  const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password });
+  const db = await createClient();
+  const { error } = await db.auth.updateUser({ password });
   if (error) return { error: error.message };
   return { message: "Password updated." };
 }

@@ -37,9 +37,11 @@ export function ActionButton({
   const [open, setOpen] = React.useState(false);
   const [text, setText] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
 
   const run = () => {
     setError(null);
+    setNotice(null);
     startTransition(async () => {
       const result = await action(reason ? text.trim() : undefined);
       if (result?.error) {
@@ -48,6 +50,7 @@ export function ActionButton({
       }
       setOpen(false);
       setText("");
+      if (result?.message) setNotice(result.message);
       onDone?.(result);
       if (result?.redirectTo) router.push(result.redirectTo);
       else router.refresh();
@@ -62,11 +65,13 @@ export function ActionButton({
           {children}
         </Button>
         {error && <span className="max-w-xs text-xs font-medium text-danger">{error}</span>}
+        {notice && <span role="status" className="max-w-xs text-xs font-medium text-success">{notice}</span>}
       </span>
     );
   }
 
   return (
+    <span className="inline-flex flex-col items-start gap-1">
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setError(null); }}>
       <DialogTrigger asChild>
         <Button variant={variant} size={size} className={className} disabled={disabled}>
@@ -94,5 +99,7 @@ export function ActionButton({
         </div>
       </DialogContent>
     </Dialog>
+    {notice && <span role="status" className="max-w-sm select-all text-xs font-medium text-success">{notice}</span>}
+    </span>
   );
 }

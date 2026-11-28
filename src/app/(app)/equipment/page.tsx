@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { EQUIPMENT_STATUS, EQUIPMENT_STATUSES, EQUIPMENT_TYPES, type EquipmentStatus } from "@/lib/constants";
 import { escapeFilterValue, first, cn } from "@/lib/utils";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -19,9 +19,9 @@ export const metadata: Metadata = { title: "Equipment" };
 export default async function EquipmentPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; type?: string }> }) {
   await requireUser(STAFF);
   const { q = "", status = "", type = "" } = await searchParams;
-  const supabase = await createClient();
+  const db = await createClient();
 
-  let query = supabase
+  let query = db
     .from("equipment")
     .select("id, asset_number, name, equipment_type, make, model, registration_number, status, current_location, hourly_rate, daily_rate, meter_reading, current_job:jobs!equipment_current_job_fk(id, job_number, customers(name)), operators(full_name)")
     .eq("is_active", true)
@@ -31,7 +31,7 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Pr
   const term = escapeFilterValue(q);
   if (term) query = query.or(`name.ilike.%${term}%,asset_number.ilike.%${term}%,registration_number.ilike.%${term}%,serial_number.ilike.%${term}%,make.ilike.%${term}%`);
 
-  const [{ data: rows }, { data: all }] = await Promise.all([query, supabase.from("equipment").select("status").eq("is_active", true)]);
+  const [{ data: rows }, { data: all }] = await Promise.all([query, db.from("equipment").select("status").eq("is_active", true)]);
   const counts = Object.fromEntries(EQUIPMENT_STATUSES.map((s) => [s, (all ?? []).filter((e) => e.status === s).length]));
 
   return (

@@ -1,12 +1,12 @@
 import "server-only";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 import { first } from "@/lib/utils";
 import { entryHours } from "@/lib/billing/calculate";
 import type { PdfInvoice } from "./invoice-pdf";
 import type { PdfJobCard } from "./job-card-pdf";
 
-export async function loadInvoiceForPdf(supabase: SupabaseServer, id: string): Promise<PdfInvoice | null> {
-  const { data: inv } = await supabase.from("invoices").select("*, jobs(job_number), invoice_items(*)").eq("id", id).maybeSingle();
+export async function loadInvoiceForPdf(db: DbServer, id: string): Promise<PdfInvoice | null> {
+  const { data: inv } = await db.from("invoices").select("*, jobs(job_number), invoice_items(*)").eq("id", id).maybeSingle();
   if (!inv) return null;
   return {
     invoiceNumber: inv.invoice_number,
@@ -36,8 +36,8 @@ export async function loadInvoiceForPdf(supabase: SupabaseServer, id: string): P
   };
 }
 
-export async function loadJobCardForPdf(supabase: SupabaseServer, id: string): Promise<(PdfJobCard & { customerEmail: string | null; contactPerson: string | null; jobId: string }) | null> {
-  const { data: c } = await supabase
+export async function loadJobCardForPdf(db: DbServer, id: string): Promise<(PdfJobCard & { customerEmail: string | null; contactPerson: string | null; jobId: string }) | null> {
+  const { data: c } = await db
     .from("job_cards")
     .select("*, operators(full_name), job_card_entries(*), job_card_signatures(*), jobs(id, job_number, site_name, site_address, purchase_order_number, contact_person, customers(name, email))")
     .eq("id", id)

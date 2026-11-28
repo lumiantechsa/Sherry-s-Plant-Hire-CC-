@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { setCustomerActive } from "@/lib/actions/customers";
 import { formatDate, formatMoney } from "@/lib/format";
 import { first } from "@/lib/utils";
@@ -19,28 +19,28 @@ import { SiteManager } from "./site-manager";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("customers").select("name").eq("id", id).maybeSingle();
+  const db = await createClient();
+  const { data } = await db.from("customers").select("name").eq("id", id).maybeSingle();
   return { title: data?.name ?? "Customer" };
 }
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(STAFF);
   const { id } = await params;
-  const supabase = await createClient();
+  const db = await createClient();
 
   const [{ data: c }, { data: sites }, { data: jobs }, { data: invoices }, { data: summary }, { data: rates }, { data: cards }] = await Promise.all([
-    supabase.from("customers").select("*").eq("id", id).maybeSingle(),
-    supabase.from("customer_sites").select("*").eq("customer_id", id).order("is_active", { ascending: false }).order("name"),
-    supabase
+    db.from("customers").select("*").eq("id", id).maybeSingle(),
+    db.from("customer_sites").select("*").eq("customer_id", id).order("is_active", { ascending: false }).order("name"),
+    db
       .from("jobs")
       .select("id, job_number, status, site_name, start_date, actual_completion_date, purchase_order_number, job_equipment(equipment(id, name, asset_number))")
       .eq("customer_id", id)
       .order("start_date", { ascending: false, nullsFirst: true }),
-    supabase.from("invoices").select("id, invoice_number, status, invoice_date, due_date, total, amount_paid, jobs(job_number)").eq("customer_id", id).order("created_at", { ascending: false }),
-    supabase.from("customer_summary").select("*").eq("id", id).maybeSingle(),
-    supabase.from("equipment_rates").select("*, equipment(name, asset_number, hourly_rate, daily_rate)").eq("customer_id", id),
-    supabase.from("job_cards").select("id, card_number, work_date, status, locked, total_hours, jobs!inner(job_number, customer_id)").eq("jobs.customer_id", id).order("work_date", { ascending: false }).limit(10),
+    db.from("invoices").select("id, invoice_number, status, invoice_date, due_date, total, amount_paid, jobs(job_number)").eq("customer_id", id).order("created_at", { ascending: false }),
+    db.from("customer_summary").select("*").eq("id", id).maybeSingle(),
+    db.from("equipment_rates").select("*, equipment(name, asset_number, hourly_rate, daily_rate)").eq("customer_id", id),
+    db.from("job_cards").select("id, card_number, work_date, status, locked, total_hours, jobs!inner(job_number, customer_id)").eq("jobs.customer_id", id).order("work_date", { ascending: false }).limit(10),
   ]);
   if (!c) notFound();
 

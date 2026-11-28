@@ -552,4 +552,4 @@ create trigger trg_job_card_entries_updated before update on public.job_card_ent
 create trigger trg_invoices_updated before update on public.invoices for each row execute function public.set_updated_at();
 
 -- Operate on South African time so "today" matches the yard's working day.
-alter database postgres set timezone to 'Africa/Johannesburg';
+-- Timezone is set per session by the application (Africa/Johannesburg).

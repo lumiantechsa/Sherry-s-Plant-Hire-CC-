@@ -7,7 +7,7 @@ import { JobStatusBadge } from "@/components/app/status-badges";
 import { ActionButton } from "@/components/app/action-button";
 import { Alert } from "@/components/app/form";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { loadJobBilling } from "@/lib/billing/load";
 import { checkJobForInvoicing } from "@/lib/billing/checks";
 import { approveJobCard, returnJobCard } from "@/lib/actions/job-cards";
@@ -21,17 +21,17 @@ export const metadata: Metadata = { title: "Review & create invoice" };
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(STAFF);
   const { id } = await params;
-  const supabase = await createClient();
-  const data = await loadJobBilling(supabase, id);
+  const db = await createClient();
+  const data = await loadJobBilling(db, id);
   if (!data) notFound();
   const { job, customer, cardRows } = data;
 
-  const { data: live } = await supabase.from("invoices").select("id").eq("job_id", id).neq("status", "cancelled").maybeSingle();
+  const { data: live } = await db.from("invoices").select("id").eq("job_id", id).neq("status", "cancelled").maybeSingle();
   if (live) redirect(`/invoices/${live.id}`);
 
-  const { data: settings } = await supabase.from("company_settings").select("ai_enabled").eq("id", 1).single();
+  const { data: settings } = await db.from("company_settings").select("ai_enabled").eq("id", 1).single();
   const issues = checkJobForInvoicing({ job: data.billingJob, equipment: data.equipment, cards: data.cards, defaults: data.defaults });
-  const photoUrls = await signedUrls(supabase, "job-cards", cardRows.flatMap((c) => (c.job_card_photos ?? []).map((p) => p.storage_path)));
+  const photoUrls = await signedUrls(db, "job-cards", cardRows.flatMap((c) => (c.job_card_photos ?? []).map((p) => p.storage_path)));
   const notReady = !["completed", "awaiting_approval", "ready_to_invoice"].includes(job.status);
 
   return (

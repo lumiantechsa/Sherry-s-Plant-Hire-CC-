@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { assertUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { friendlyError, validationError, type ActionState } from "@/lib/action-state";
 import { isRedirectError } from "@/lib/redirect";
 import { EQUIPMENT_STATUSES } from "@/lib/constants";
@@ -38,13 +38,13 @@ export async function saveEquipment(_prev: ActionState, formData: FormData): Pro
     if (!parsed.success) return validationError(parsed.error);
     const { id, status, ...values } = parsed.data;
     values.asset_number = values.asset_number.toUpperCase();
-    const supabase = await createClient();
+    const db = await createClient();
     let equipmentId = id;
     if (id) {
-      const { error } = await supabase.from("equipment").update(values).eq("id", id);
+      const { error } = await db.from("equipment").update(values).eq("id", id);
       if (error) return { error: friendlyError(error) };
     } else {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from("equipment")
         .insert({ ...values, status: status ?? "available", created_by: user.id })
         .select("id")
@@ -68,13 +68,13 @@ export async function saveEquipment(_prev: ActionState, formData: FormData): Pro
 async function storePhoto(equipmentId: string, file: File): Promise<string | null> {
   const invalid = validateUpload(file, IMAGE_TYPES.filter((t) => t !== "image/heic"), 10 * 1048576);
   if (invalid) return invalid;
-  const supabase = await createClient();
+  const db = await createClient();
   const path = `${equipmentId}/${crypto.randomUUID()}.${extFor(file.type)}`;
-  const { error } = await supabase.storage.from("equipment").upload(path, file, { contentType: file.type });
+  const { error } = await db.storage.from("equipment").upload(path, file, { contentType: file.type });
   if (error) return friendlyError(error);
-  const { data: prev } = await supabase.from("equipment").select("photo_path").eq("id", equipmentId).single();
-  await supabase.from("equipment").update({ photo_path: path }).eq("id", equipmentId);
-  if (prev?.photo_path) await supabase.storage.from("equipment").remove([prev.photo_path]);
+  const { data: prev } = await db.from("equipment").select("photo_path").eq("id", equipmentId).single();
+  await db.from("equipment").update({ photo_path: path }).eq("id", equipmentId);
+  if (prev?.photo_path) await db.storage.from("equipment").remove([prev.photo_path]);
   return null;
 }
 
@@ -93,8 +93,8 @@ export async function changeEquipmentStatus(_prev: ActionState, formData: FormDa
     if ((status === "maintenance" || status === "out_of_service") && !reason) {
       return { error: "Give a reason for maintenance / out of service (e.g. 250-hour service)." };
     }
-    const supabase = await createClient();
-    const { error } = await supabase.rpc("set_equipment_status", {
+    const db = await createClient();
+    const { error } = await db.rpc("set_equipment_status", {
       p_equipment_id: id,
       p_status: status as "available",
       p_reason: reason ?? "",
@@ -127,8 +127,8 @@ export async function saveCustomerRate(_prev: ActionState, formData: FormData): 
     if (v.hourly_rate == null && v.daily_rate == null && v.weekly_rate == null && v.transport_rate == null) {
       return { error: "Enter at least one negotiated rate." };
     }
-    const supabase = await createClient();
-    const { error } = await supabase.from("equipment_rates").upsert(v, { onConflict: "equipment_id,customer_id" });
+    const db = await createClient();
+    const { error } = await db.from("equipment_rates").upsert(v, { onConflict: "equipment_id,customer_id" });
     if (error) return { error: friendlyError(error) };
     revalidatePath(`/equipment/${v.equipment_id}`);
     return { ok: true, message: "Negotiated rate saved" };
@@ -140,8 +140,8 @@ export async function saveCustomerRate(_prev: ActionState, formData: FormData): 
 export async function deleteCustomerRate(id: string, equipmentId: string): Promise<ActionState> {
   try {
     await assertUser(STAFF);
-    const supabase = await createClient();
-    const { error } = await supabase.from("equipment_rates").delete().eq("id", z.uuid().parse(id));
+    const db = await createClient();
+    const { error } = await db.from("equipment_rates").delete().eq("id", z.uuid().parse(id));
     if (error) return { error: friendlyError(error) };
     revalidatePath(`/equipment/${equipmentId}`);
     return { message: "Rate removed" };
@@ -153,8 +153,8 @@ export async function deleteCustomerRate(id: string, equipmentId: string): Promi
 export async function setEquipmentActive(id: string, active: boolean): Promise<ActionState> {
   try {
     await assertUser(STAFF);
-    const supabase = await createClient();
-    const { error } = await supabase.from("equipment").update({ is_active: active }).eq("id", z.uuid().parse(id));
+    const db = await createClient();
+    const { error } = await db.from("equipment").update({ is_active: active }).eq("id", z.uuid().parse(id));
     if (error) return { error: friendlyError(error) };
     revalidatePath(`/equipment/${id}`);
     return { message: active ? "Re-activated" : "Retired from the register" };

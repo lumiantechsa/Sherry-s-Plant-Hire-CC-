@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, ADMIN } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { escapeFilterValue } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
 
@@ -30,8 +30,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   await requireUser(ADMIN);
   const sp = await searchParams;
   const page = Math.max(0, Number(sp.page ?? 0) || 0);
-  const supabase = await createClient();
-  let q = supabase.from("audit_logs").select("*", { count: "exact" }).order("occurred_at", { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
+  const db = await createClient();
+  let q = db.from("audit_logs").select("*", { count: "exact" }).order("occurred_at", { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
   if (sp.entity && ENTITIES.includes(sp.entity)) q = q.eq("entity_type", sp.entity);
   if (sp.action && ACTIONS.includes(sp.action)) q = q.eq("action", sp.action);
   if (sp.from && /^\d{4}-\d{2}-\d{2}$/.test(sp.from)) q = q.gte("occurred_at", `${sp.from}T00:00:00+02:00`);

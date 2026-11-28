@@ -7,7 +7,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { buildReports } from "@/lib/reports";
 import { PrintButton } from "./print-button";
 import { formatMoney, formatNumber, todayISO } from "@/lib/format";
@@ -29,11 +29,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const today = todayISO();
   const valid = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
   const filters = { from: valid(sp.from) ?? todayISO(-29), to: valid(sp.to) ?? today, customer: sp.customer || undefined, equipment: sp.equipment || undefined };
-  const supabase = await createClient();
+  const db = await createClient();
   const [r, { data: customers }, { data: equipment }] = await Promise.all([
-    buildReports(supabase, filters, isAdmin),
-    supabase.from("customers").select("id, name").order("name"),
-    supabase.from("equipment").select("id, name, asset_number").order("asset_number"),
+    buildReports(db, filters, isAdmin),
+    db.from("customers").select("id, name").order("name"),
+    db.from("equipment").select("id, name, asset_number").order("asset_number"),
   ]);
   const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString();
   const csv = (report: string) => (

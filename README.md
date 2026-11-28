@@ -40,56 +40,54 @@ Customer → Job / hire booking → Digital job card (phone) → Customer & oper
 | Users, settings, audit log, manager override | ✅ | — | — |
 | Assigned jobs and job cards (mobile) | ✅ | ✅ | ✅ own only |
 
-These rules are enforced in **PostgreSQL row-level security, triggers and RPCs**, not just the UI. Operators read their jobs through financial-free views (`operator_jobs`, `operator_job_equipment`) and never receive rates, invoices or settings.
+These rules are enforced in **PostgreSQL row-level security, triggers and database functions**, not just the UI. Operators read their jobs through financial-free views (`operator_jobs`, `operator_job_equipment`) and never receive rates, invoices or settings.
 
 ---
 
 ## Tech stack
 
-Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · Radix / shadcn-style components · Supabase (Postgres, Auth, Storage, RLS) · `@react-pdf/renderer` · Resend · OpenAI (optional) · Railway hosting.
+Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · Radix / shadcn-style components · **built-in PostgreSQL (PGlite, embedded in the app)** · `@react-pdf/renderer` · Resend (optional) · OpenAI (optional) · Railway hosting.
+
+### Self-contained mock mode
+
+This version needs **no external services and no configuration**. On start-up the app boots an embedded PostgreSQL engine inside the Node process and loads:
+
+1. `db/bootstrap.sql`: roles, the user table, file-storage metadata
+2. `db/migrations/*.sql`: the full schema, business rules, row-level security and views
+3. `db/seed.sql`: realistic demo data, created by running the real workflow functions
+
+Sign-in uses scrypt password hashes and an HMAC-signed, httpOnly session cookie. Uploaded photos and logos are kept in memory and served through short-lived signed URLs (`/api/files/…`), after the storage access rules have allowed it.
+
+**Data resets to the demo set whenever the server restarts or redeploys.** That's intended for a mock. To make it permanent later, point the same SQL at a hosted PostgreSQL database: the schema and rules are standard Postgres.
 
 ```
 src/
   app/(app)/…            pages (dashboard, jobs, job-cards, my-jobs, customers, equipment, invoices, reports, …)
-  app/api/…              PDF, search, export and report CSV route handlers
+  app/api/…              PDF, search, export, report CSV, file and health route handlers
+  lib/db/                embedded engine, query builder, session auth, file storage
   lib/billing/           calculate.ts (pure billing engine), checks.ts (missing-info rules), load.ts
   lib/accounting/        AccountingProvider interface + CSV provider
-  lib/actions/           server actions (zod-validated, run under the user's RLS session)
+  lib/actions/           server actions (zod-validated, run as the signed-in user)
   lib/pdf/  lib/email/  lib/ai/
-supabase/migrations/     schema, business logic, RLS/storage, views
-supabase/seed.sql        realistic demo data (runs the real workflow functions)
-tests/                   unit (vitest), e2e (Playwright), security (RLS) checks
+db/                      bootstrap, migrations, demo seed
+tests/                   e2e (Playwright); unit and security tests live next to the code
 ```
 
 ---
 
-## Local development
+## Running it
 
-Requirements: Node 20.9+, Docker (for the local Supabase stack).
+Requirements: Node 20.9 or later. Nothing else is needed.
 
 ```bash
 npm install
 ```
 
 ```bash
-npx supabase start
-```
-
-```bash
-cp .env.example .env.local
-```
-
-Put the URL, anon key and service-role key that `supabase start` printed into `.env.local`, then:
-
-```bash
-npx supabase db reset
-```
-
-```bash
 npm run dev
 ```
 
-Open http://localhost:3000. `db reset` applies the migrations and loads the demo data.
+Open http://localhost:3000. The first request takes about 2 seconds while the database loads.
 
 ### Demo logins (password `SherryDemo2026!`)
 
@@ -100,7 +98,7 @@ Open http://localhost:3000. `db reset` applies the migrations and loads the demo
 | `sipho@demo.sherrysplanthire.co.za` | Operator (phone) | *Continue today's job card* → sign → *Submit* |
 | `thabo@…`, `johan@…` | Operators | |
 
-The demo data includes 5 customers, 9 machines in every status, 3 active jobs (one with today's card open), 2 completed jobs awaiting invoice, 3 invoices (paid, sent, awaiting approval), a scheduled job and a draft job. Company details and banking in the seed are **placeholders**: change them under Settings.
+The demo data includes 5 customers, 9 machines in every status, 3 active jobs (one with today's card open), 2 completed jobs awaiting invoice, 3 invoices (paid, sent, awaiting approval), a scheduled job and a draft job. Company details and banking in the seed are **placeholders**: change them under Settings. New users are created by management under **Users** with a temporary password. There is no email reset in this version; management uses *Reset password* to issue a new temporary one.
 
 ### Checks
 
@@ -116,66 +114,34 @@ npm run lint
 npm test
 ```
 
-The last command runs the billing engine and accounting unit tests. With the app running on `:3000` against a freshly reset demo database:
+`npm test` runs the billing, accounting and **database security** tests (row-level security and workflow permissions) against the embedded database. With the app running on `:3000`, freshly started:
 
 ```bash
 npm run test:e2e
 ```
 
-That runs the full 13-step workflow across three roles in real browsers. It needs Playwright with Chromium installed. To check RLS and permissions directly against the API:
-
-```bash
-npm run test:security
-```
+That runs the full 13-step workflow across three roles in real browsers, plus every module. It needs Playwright with Chromium installed.
 
 ---
 
-## Production deployment
+## Deploying to Railway
 
-### 1. Supabase
+1. Create a service from this GitHub repo. `railway.json` sets the build (`npm ci && npm run build`), start (`npm run start`, which binds to `$PORT`) and health check (`/api/health`).
+2. That's it. No variables are required. Optionally add `SESSION_SECRET`, plus `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` for real email, and `OPENAI_API_KEY` for AI (see `.env.example`).
+3. Run a **single instance**. The data lives in that process's memory.
 
-1. Create a project (region: Johannesburg or the nearest available).
-2. Link it and push the schema:
-
-   ```bash
-   npx supabase link --project-ref YOUR_REF
-   ```
-
-   ```bash
-   npx supabase db push
-   ```
-
-3. In **Authentication → Providers → Email**, **disable sign-ups** (accounts are created by management only) and set the minimum password length to 10.
-4. In **Authentication → URL configuration**, set the Site URL to your app URL and add `https://YOUR-APP/auth/confirm` to the redirect URLs.
-5. Optionally, in **Authentication → SMTP**, configure Resend's SMTP so password-reset and invite emails come from your domain.
-6. Create the first admin account:
-
-   ```bash
-   NEXT_PUBLIC_SUPABASE_URL=https://YOUR_REF.supabase.co SUPABASE_SERVICE_ROLE_KEY=... npm run create-admin -- ahmed@sherrysplanthire.co.za "Ahmed"
-   ```
-
-   Do **not** run `seed.sql` on the production project. It creates demo users.
-
-### 2. Railway
-
-1. Create a new service from this GitHub repo. `railway.json` sets the build (`npm ci && npm run build`), start (`npm run start`, which binds to `$PORT`) and health check.
-2. Add the variables from `.env.example` (Supabase URL, anon key, service-role key, `NEXT_PUBLIC_APP_URL`, `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `OPENAI_API_KEY`).
-3. Add your custom domain and update `NEXT_PUBLIC_APP_URL` and the Supabase redirect URLs to match.
-
-### 3. Email
-
-Verify the sending domain in Resend, then set `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS`. Every send is recorded in `email_logs` with its status. Without configuration, production records a **failure**, never a silent "sent". Invoices are only emailed when someone clicks *Email invoice*, unless management turns on *Settings → Email invoices automatically when approved* (off by default).
+`/api/health` reports `{"ok": true, "database": "embedded", …}` once the database is loaded.
 
 ---
 
 ## Security notes
 
-- All business data is accessed with the **signed-in user's session**, so RLS applies everywhere. The service-role key is used only for Auth administration (creating and disabling users) in `src/lib/supabase/admin.ts`, and only on the server.
-- Workflow rules live in the database: signature locks, approval rights, gap-free invoice numbering, immutable approved invoices, one live invoice per job, and role changes restricted to admins.
+- Every request runs in its own database transaction **as the signed-in user** (`set local role authenticated` plus the user id), so row-level security applies to all business data. The privileged client in `src/lib/db/admin.ts` is used only for user administration.
+- Workflow rules live in the database: signature locks, approval rights, gap-free invoice numbering, immutable approved invoices, one live invoice per job, and role changes restricted to management.
+- Passwords are hashed with scrypt. Sessions are HMAC-signed, httpOnly and SameSite=Lax cookies, and are re-verified on the server for every page, action and API call. Disabled users are blocked immediately.
 - Server actions validate input with zod. CSV exports guard against formula injection. Emails are HTML-escaped.
-- Private storage buckets (`job-cards`, `equipment`, `imports`) are served through 1-hour signed URLs and protected by storage RLS. Only the logo bucket is public.
-- Rate limits cover sign-in, password reset, search, uploads, emails, AI and exports. They are in-memory and per instance, so move them to Redis if you run several instances.
-- Disabling a user bans them in Supabase Auth and blocks their RLS access immediately.
+- Private files are only reachable through signed, expiring URLs, which are issued after the storage access rules allow it. Only the logo is public.
+- Rate limits cover sign-in, search, uploads, emails, AI and exports.
 - Security headers include HSTS, `X-Frame-Options: DENY`, nosniff and a referrer policy.
 
 ## Accounting integration

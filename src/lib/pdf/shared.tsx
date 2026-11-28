@@ -1,7 +1,7 @@
 import "server-only";
 import { StyleSheet } from "@react-pdf/renderer";
-import type { SupabaseServer } from "@/lib/supabase/server";
-import { publicLogoUrl } from "@/lib/branding";
+import type { DbServer } from "@/lib/db/server";
+import { fileStore } from "@/lib/db/client";
 
 export const C = {
   ink: "#1f2328",
@@ -49,17 +49,12 @@ export interface PdfCompany {
   logo: { data: Buffer; format: "png" | "jpg" } | null;
 }
 
-export async function loadPdfCompany(supabase: SupabaseServer): Promise<PdfCompany> {
-  const { data: st } = await supabase.from("company_settings").select("*").eq("id", 1).single();
+export async function loadPdfCompany(db: DbServer): Promise<PdfCompany> {
+  const { data: st } = await db.from("company_settings").select("*").eq("id", 1).single();
   let logo: PdfCompany["logo"] = null;
-  const url = publicLogoUrl(st?.logo_path);
-  if (url && /\.(png|jpe?g)$/i.test(st?.logo_path ?? "")) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-      if (res.ok) logo = { data: Buffer.from(await res.arrayBuffer()), format: /\.png$/i.test(st!.logo_path!) ? "png" : "jpg" };
-    } catch {
-      logo = null;
-    }
+  const file = st?.logo_path ? fileStore().get(`branding/${st.logo_path}`) : undefined;
+  if (file && (file.contentType === "image/png" || file.contentType === "image/jpeg")) {
+    logo = { data: file.bytes, format: file.contentType === "image/png" ? "png" : "jpg" };
   }
   return {
     name: st?.company_name ?? "Sherry's Plant Hire CC",

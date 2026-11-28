@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { formatDate, formatDateTime, todayISO } from "@/lib/format";
 import { cn, first } from "@/lib/utils";
 
@@ -26,15 +26,15 @@ export default async function JobCardsPage({ searchParams }: { searchParams: Pro
   await requireUser(STAFF);
   const { tab: tabKey } = await searchParams;
   const tab = TABS.find((t) => t.key === tabKey) ?? TABS[0];
-  const supabase = await createClient();
+  const db = await createClient();
   const [{ data: cards }, ...counts] = await Promise.all([
-    supabase
+    db
       .from("job_cards")
       .select("id, card_number, work_date, status, locked, total_hours, source, submitted_at, operators(full_name), job_card_signatures(signer_type), jobs(id, job_number, site_name, customers(name))")
       .in("status", [...tab.status])
       .order("work_date", { ascending: false })
       .limit(300),
-    ...TABS.slice(0, 2).map((t) => supabase.from("job_cards").select("id", { count: "exact", head: true }).in("status", [...t.status])),
+    ...TABS.slice(0, 2).map((t) => db.from("job_cards").select("id", { count: "exact", head: true }).in("status", [...t.status])),
   ]);
   const today = todayISO();
 

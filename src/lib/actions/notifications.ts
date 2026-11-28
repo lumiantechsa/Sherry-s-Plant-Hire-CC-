@@ -2,14 +2,14 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertUser } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { friendlyError, type ActionState } from "@/lib/action-state";
 
 export async function markNotificationsRead(ids?: string[]): Promise<ActionState> {
   try {
     const user = await assertUser();
-    const supabase = await createClient();
-    let q = supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("recipient_id", user.id).is("read_at", null);
+    const db = await createClient();
+    let q = db.from("notifications").update({ read_at: new Date().toISOString() }).eq("recipient_id", user.id).is("read_at", null);
     if (ids?.length) q = q.in("id", z.array(z.uuid()).max(500).parse(ids));
     const { error } = await q;
     if (error) return { error: friendlyError(error) };
@@ -24,8 +24,8 @@ export async function markNotificationsRead(ids?: string[]): Promise<ActionState
 export async function openNotification(id: string): Promise<ActionState> {
   try {
     const user = await assertUser();
-    const supabase = await createClient();
-    const { data } = await supabase
+    const db = await createClient();
+    const { data } = await db
       .from("notifications")
       .update({ read_at: new Date().toISOString() })
       .eq("id", z.uuid().parse(id))

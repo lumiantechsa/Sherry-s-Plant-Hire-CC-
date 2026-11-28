@@ -1,14 +1,14 @@
 import "server-only";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 import { first } from "@/lib/utils";
 import type { BillingCard, BillingDefaults, BillingEquipment, BillingJob } from "./types";
 
 const num = (v: unknown) => (v == null || v === "" ? null : Number(v));
 
 /** Loads a job with everything the billing engine needs (under the caller's RLS). */
-export async function loadJobBilling(supabase: SupabaseServer, jobId: string) {
+export async function loadJobBilling(db: DbServer, jobId: string) {
   const [{ data: job }, { data: settings }] = await Promise.all([
-    supabase
+    db
       .from("jobs")
       .select(
         `*, customers(id, name, vat_number, email, billing_email, contact_person),
@@ -18,7 +18,7 @@ export async function loadJobBilling(supabase: SupabaseServer, jobId: string) {
       )
       .eq("id", jobId)
       .maybeSingle(),
-    supabase.from("company_settings").select("vat_rate, default_labour_rate, default_transport_rate, default_minimum_hours").eq("id", 1).maybeSingle(),
+    db.from("company_settings").select("vat_rate, default_labour_rate, default_transport_rate, default_minimum_hours").eq("id", 1).maybeSingle(),
   ]);
   if (!job) return null;
 

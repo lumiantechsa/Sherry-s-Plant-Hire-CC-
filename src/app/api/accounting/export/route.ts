@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser, isStaff } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getAccountingProvider, type AccountingInvoice } from "@/lib/accounting";
 import { invoiceQuery } from "@/lib/invoice-filters";
 import { loadPdfCompany } from "@/lib/pdf/shared";
@@ -26,10 +26,10 @@ export async function GET(request: NextRequest) {
   const type = sp.get("type") === "customers" ? "customers" : "invoices";
   const format = sp.get("format") === "pdf" ? "pdf" : "csv";
   const provider = getAccountingProvider();
-  const supabase = await createClient();
+  const db = await createClient();
 
   if (type === "customers") {
-    const { data } = await supabase.from("customers").select("*").eq("is_active", true).order("name");
+    const { data } = await db.from("customers").select("*").eq("is_active", true).order("name");
     const file = await provider.exportCustomers(
       (data ?? []).map((c) => ({ id: c.id, name: c.name, contactPerson: c.contact_person, email: c.email, billingEmail: c.billing_email, phone: c.phone, vatNumber: c.vat_number, registrationNumber: c.registration_number, address: c.address, billingAddress: c.billing_address, paymentTermsDays: c.payment_terms_days })),
     );
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
   }
 
   const filters = Object.fromEntries(["q", "status", "customer", "from", "to", "min", "max"].map((k) => [k, sp.get(k) ?? undefined]));
-  const { data, error } = await invoiceQuery(supabase, filters, "*, jobs(job_number), invoice_items(*)").not("invoice_number", "is", null).neq("status", "cancelled");
+  const { data, error } = await invoiceQuery(db, filters, "*, jobs(job_number), invoice_items(*)").not("invoice_number", "is", null).neq("status", "cancelled");
   if (error) return NextResponse.json({ error: "Export failed" }, { status: 500 });
   const rows = (data ?? []) as unknown as Row[];
   const invoices: AccountingInvoice[] = rows.map((r) => ({
@@ -61,11 +61,11 @@ export async function GET(request: NextRequest) {
   }));
 
   if (sp.get("mark") === "1" && invoices.length) {
-    await supabase.rpc("mark_invoices_exported", { p_invoice_ids: invoices.map((i) => i.id), p_reference: `${provider.id}-${new Date().toISOString().slice(0, 10)}` });
+    await db.rpc("mark_invoices_exported", { p_invoice_ids: invoices.map((i) => i.id), p_reference: `${provider.id}-${new Date().toISOString().slice(0, 10)}` });
   }
 
   if (format === "pdf") {
-    const co = await loadPdfCompany(supabase);
+    const co = await loadPdfCompany(db);
     const title = `Invoice register${filters.from || filters.to ? ` ${filters.from ?? "…"} to ${filters.to ?? "…"}` : ""}`;
     const pdf = await renderRegisterPdf(
       co,

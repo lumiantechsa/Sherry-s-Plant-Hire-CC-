@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertUser, ADMIN } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { friendlyError, validationError, type ActionState } from "@/lib/action-state";
 import { extFor, validateUpload } from "@/lib/storage";
 import { formToObject, zBool, zEmail, zInt, zMoney, zRequired, zText } from "@/lib/validation";
@@ -61,8 +61,8 @@ export async function saveSettings(section: SettingsSection, _prev: ActionState,
     if (!parsed.success) return validationError(parsed.error);
     const values = parsed.data as Record<string, unknown>;
     if (section === "email" && !values.allow_financial_emails) values.auto_send_invoice_on_approval = false;
-    const supabase = await createClient();
-    const { error } = await supabase.from("company_settings").update({ ...values, updated_by: user.id }).eq("id", 1);
+    const db = await createClient();
+    const { error } = await db.from("company_settings").update({ ...values, updated_by: user.id }).eq("id", 1);
     if (error) return { error: friendlyError(error) };
     revalidatePath("/", "layout");
     return { ok: true, message: "Settings saved" };
@@ -78,14 +78,14 @@ export async function uploadLogo(_prev: ActionState, formData: FormData): Promis
     const invalid = validateUpload(file, ["image/png", "image/jpeg", "image/webp", "image/svg+xml"], 2 * 1048576);
     if (invalid) return { error: invalid };
     const f = file as File;
-    const supabase = await createClient();
+    const db = await createClient();
     const path = `logo-${Date.now()}.${f.type === "image/svg+xml" ? "svg" : extFor(f.type)}`;
-    const { error: upErr } = await supabase.storage.from("branding").upload(path, f, { contentType: f.type });
+    const { error: upErr } = await db.storage.from("branding").upload(path, f, { contentType: f.type });
     if (upErr) return { error: friendlyError(upErr) };
-    const { data: prev } = await supabase.from("company_settings").select("logo_path").eq("id", 1).single();
-    const { error } = await supabase.from("company_settings").update({ logo_path: path }).eq("id", 1);
+    const { data: prev } = await db.from("company_settings").select("logo_path").eq("id", 1).single();
+    const { error } = await db.from("company_settings").update({ logo_path: path }).eq("id", 1);
     if (error) return { error: friendlyError(error) };
-    if (prev?.logo_path) await supabase.storage.from("branding").remove([prev.logo_path]);
+    if (prev?.logo_path) await db.storage.from("branding").remove([prev.logo_path]);
     revalidatePath("/", "layout");
     return { ok: true, message: "Logo updated. PNG or JPG logos also appear on PDFs." };
   } catch (e) {
@@ -96,10 +96,10 @@ export async function uploadLogo(_prev: ActionState, formData: FormData): Promis
 export async function removeLogo(): Promise<ActionState> {
   try {
     await assertUser(ADMIN);
-    const supabase = await createClient();
-    const { data: prev } = await supabase.from("company_settings").select("logo_path").eq("id", 1).single();
-    await supabase.from("company_settings").update({ logo_path: null }).eq("id", 1);
-    if (prev?.logo_path) await supabase.storage.from("branding").remove([prev.logo_path]);
+    const db = await createClient();
+    const { data: prev } = await db.from("company_settings").select("logo_path").eq("id", 1).single();
+    await db.from("company_settings").update({ logo_path: null }).eq("id", 1);
+    if (prev?.logo_path) await db.storage.from("branding").remove([prev.logo_path]);
     revalidatePath("/", "layout");
     return { ok: true, message: "Logo removed" };
   } catch (e) {

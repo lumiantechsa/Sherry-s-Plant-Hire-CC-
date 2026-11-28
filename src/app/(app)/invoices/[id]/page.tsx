@@ -10,7 +10,7 @@ import { Alert } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { approveInvoice, cancelInvoice, emailInvoice, markInvoiceSent, submitForApproval } from "@/lib/actions/invoices";
 import { formatDate, formatDateTime, formatMoney, todayISO } from "@/lib/format";
 import { first } from "@/lib/utils";
@@ -19,24 +19,24 @@ import { PaymentDialog } from "./payment-dialog";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("invoices").select("invoice_number").eq("id", id).maybeSingle();
+  const db = await createClient();
+  const { data } = await db.from("invoices").select("invoice_number").eq("id", id).maybeSingle();
   return { title: data?.invoice_number ?? "Invoice draft" };
 }
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ generated?: string }> }) {
   const user = await requireUser(STAFF);
   const [{ id }, { generated }] = await Promise.all([params, searchParams]);
-  const supabase = await createClient();
-  const { data: inv } = await supabase
+  const db = await createClient();
+  const { data: inv } = await db
     .from("invoices")
     .select("*, invoice_items(*), jobs(id, job_number, status, job_cards(id, card_number, work_date, status, locked, total_hours)), approved_by_profile:profiles!invoices_approved_by_fkey(full_name), created_by_profile:profiles!invoices_created_by_fkey(full_name)")
     .eq("id", id)
     .maybeSingle();
   if (!inv) notFound();
   const [{ data: logs }, { data: emails }] = await Promise.all([
-    supabase.from("audit_logs").select("id, occurred_at, actor_name, entity_type, entity_id, entity_label, action, summary, changes").eq("entity_id", id).neq("action", "updated").order("occurred_at", { ascending: false }).limit(30),
-    supabase.from("email_logs").select("*").eq("entity_id", id).order("created_at", { ascending: false }),
+    db.from("audit_logs").select("id, occurred_at, actor_name, entity_type, entity_id, entity_label, action, summary, changes").eq("entity_id", id).neq("action", "updated").order("occurred_at", { ascending: false }).limit(30),
+    db.from("email_logs").select("*").eq("entity_id", id).order("created_at", { ascending: false }),
   ]);
 
   const job = first(inv.jobs);

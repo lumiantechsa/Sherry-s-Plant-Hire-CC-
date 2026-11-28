@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { assertUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { friendlyError, validationError, type ActionState } from "@/lib/action-state";
 import { isRedirectError } from "@/lib/redirect";
 import { RATE_TYPES, type RateType } from "@/lib/constants";
@@ -74,43 +74,43 @@ export async function saveJob(_prev: ActionState, formData: FormData): Promise<A
     }
     if (new Set(items.map((i) => i.equipment_id)).size !== items.length) return { error: "The same machine is listed twice." };
 
-    const supabase = await createClient();
+    const db = await createClient();
     if (intent === "schedule") {
       if (!items.length) return { error: "Add at least one machine before confirming the booking." };
       if (!values.start_date) return { error: "Set a start date before confirming the booking.", fieldErrors: { start_date: ["Required to schedule"] } };
-      const { data: eq } = await supabase.from("equipment").select("name, status").in("id", items.map((i) => i.equipment_id));
+      const { data: eq } = await db.from("equipment").select("name, status").in("id", items.map((i) => i.equipment_id));
       const blocked = (eq ?? []).filter((e) => e.status === "maintenance" || e.status === "out_of_service");
       if (blocked.length) return { error: `${blocked.map((b) => b.name).join(", ")} is not available (maintenance / out of service).` };
     }
 
     let jobId = id;
     if (id) {
-      const { data: current } = await supabase.from("jobs").select("status").eq("id", id).single();
+      const { data: current } = await db.from("jobs").select("status").eq("id", id).single();
       if (!current) return { error: "Job not found" };
       if (["invoiced", "cancelled"].includes(current.status)) return { error: "Invoiced or cancelled jobs cannot be edited." };
-      const { error } = await supabase.from("jobs").update(values).eq("id", id);
+      const { error } = await db.from("jobs").update(values).eq("id", id);
       if (error) return { error: friendlyError(error) };
 
-      const { data: existing } = await supabase.from("job_equipment").select("id, equipment_id").eq("job_id", id);
+      const { data: existing } = await db.from("job_equipment").select("id, equipment_id").eq("job_id", id);
       const keep = new Set(items.map((i) => i.equipment_id));
       const removed = (existing ?? []).filter((e) => !keep.has(e.equipment_id));
       if (removed.length) {
-        const { error: delErr } = await supabase.from("job_equipment").delete().in("id", removed.map((r) => r.id));
+        const { error: delErr } = await db.from("job_equipment").delete().in("id", removed.map((r) => r.id));
         if (delErr) return { error: friendlyError(delErr, "Could not remove equipment (it may already be on a job card).") };
       }
       for (const [index, item] of items.entries()) {
         const row = { job_id: id, equipment_id: item.equipment_id, operator_id: item.operator_id ?? null, rate_type: item.rate_type, rate: item.rate, minimum_hours: item.rate_type === "hourly" ? item.minimum_hours : 0, sort_order: index };
         const match = (existing ?? []).find((e) => e.equipment_id === item.equipment_id);
         const { error: e2 } = match
-          ? await supabase.from("job_equipment").update(row).eq("id", match.id)
-          : await supabase.from("job_equipment").insert(row);
+          ? await db.from("job_equipment").update(row).eq("id", match.id)
+          : await db.from("job_equipment").insert(row);
         if (e2) return { error: friendlyError(e2) };
       }
       if (intent === "schedule" && current.status === "draft") {
-        await supabase.from("jobs").update({ status: "scheduled" }).eq("id", id);
+        await db.from("jobs").update({ status: "scheduled" }).eq("id", id);
       }
     } else {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from("jobs")
         .insert({ ...values, status: "draft", created_by: user.id })
         .select("id")
@@ -118,12 +118,12 @@ export async function saveJob(_prev: ActionState, formData: FormData): Promise<A
       if (error) return { error: friendlyError(error) };
       jobId = data.id;
       if (items.length) {
-        const { error: e2 } = await supabase.from("job_equipment").insert(
+        const { error: e2 } = await db.from("job_equipment").insert(
           items.map((item, index) => ({ job_id: data.id, equipment_id: item.equipment_id, operator_id: item.operator_id ?? null, rate_type: item.rate_type, rate: item.rate, minimum_hours: item.rate_type === "hourly" ? item.minimum_hours : 0, sort_order: index })),
         );
         if (e2) return { error: friendlyError(e2) };
       }
-      if (intent === "schedule") await supabase.from("jobs").update({ status: "scheduled" }).eq("id", data.id);
+      if (intent === "schedule") await db.from("jobs").update({ status: "scheduled" }).eq("id", data.id);
     }
     revalidatePath("/jobs");
     revalidatePath("/dashboard");
@@ -140,8 +140,8 @@ export async function transitionJob(jobId: string, transition: Transition, reaso
   try {
     await assertUser(STAFF);
     const id = z.uuid().parse(jobId);
-    const supabase = await createClient();
-    const { data: job } = await supabase.from("jobs").select("status, start_date, job_equipment(id, equipment(name, status))").eq("id", id).single();
+    const db = await createClient();
+    const { data: job } = await db.from("jobs").select("status, start_date, job_equipment(id, equipment(name, status))").eq("id", id).single();
     if (!job) return { error: "Job not found" };
 
     let error: { message: string } | null = null;
@@ -152,29 +152,29 @@ export async function transitionJob(jobId: string, transition: Transition, reaso
         if (!job.start_date) return { error: "Set a start date first." };
         const blocked = job.job_equipment.map((je) => first(je.equipment)).filter((e) => e && ["maintenance", "out_of_service"].includes(e.status));
         if (blocked.length) return { error: `${blocked.map((b) => b!.name).join(", ")} is not available.` };
-        ({ error } = await supabase.from("jobs").update({ status: "scheduled" }).eq("id", id));
+        ({ error } = await db.from("jobs").update({ status: "scheduled" }).eq("id", id));
         break;
       }
       case "start":
         if (!["draft", "scheduled"].includes(job.status)) return { error: "Job is already under way." };
         if (!job.job_equipment.length) return { error: "Assign equipment first." };
-        ({ error } = await supabase.from("jobs").update({ status: "active" }).eq("id", id));
+        ({ error } = await db.from("jobs").update({ status: "active" }).eq("id", id));
         break;
       case "complete":
-        ({ error } = await supabase.rpc("complete_job", { p_job_id: id }));
+        ({ error } = await db.rpc("complete_job", { p_job_id: id }));
         break;
       case "cancel": {
         if (!reason?.trim()) return { error: "Give a reason for cancelling." };
         if (["invoiced", "ready_to_invoice"].includes(job.status)) {
-          const { count } = await supabase.from("invoices").select("id", { count: "exact", head: true }).eq("job_id", id).neq("status", "cancelled");
+          const { count } = await db.from("invoices").select("id", { count: "exact", head: true }).eq("job_id", id).neq("status", "cancelled");
           if (count) return { error: "Cancel the invoice before cancelling the job." };
         }
-        ({ error } = await supabase.from("jobs").update({ status: "cancelled", cancelled_reason: reason.trim().slice(0, 500) }).eq("id", id));
+        ({ error } = await db.from("jobs").update({ status: "cancelled", cancelled_reason: reason.trim().slice(0, 500) }).eq("id", id));
         break;
       }
       case "reopen":
         if (job.status !== "cancelled") return { error: "Only cancelled jobs can be re-opened." };
-        ({ error } = await supabase.from("jobs").update({ status: "draft", cancelled_reason: null }).eq("id", id));
+        ({ error } = await db.from("jobs").update({ status: "draft", cancelled_reason: null }).eq("id", id));
         break;
     }
     if (error) return { error: friendlyError(error) };
@@ -189,8 +189,8 @@ export async function transitionJob(jobId: string, transition: Transition, reaso
 export async function openJobCardAsStaff(jobId: string, workDate?: string): Promise<ActionState> {
   try {
     await assertUser(STAFF);
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("open_job_card", {
+    const db = await createClient();
+    const { data, error } = await db.rpc("open_job_card", {
       p_job_id: z.uuid().parse(jobId),
       ...(workDate ? { p_work_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(workDate) } : {}),
     });
@@ -205,8 +205,8 @@ export async function sendJobConfirmation(jobId: string): Promise<ActionState> {
   try {
     const user = await assertUser(STAFF);
     if (!rateLimit(`email:${user.id}`, 30, 60 * 60_000).ok) return { error: "Email limit reached. Try again later." };
-    const supabase = await createClient();
-    const { data: job } = await supabase
+    const db = await createClient();
+    const { data: job } = await db
       .from("jobs")
       .select("*, customers(name, email, contact_person), operators(full_name), job_equipment(sort_order, equipment(name))")
       .eq("id", z.uuid().parse(jobId))
@@ -214,7 +214,7 @@ export async function sendJobConfirmation(jobId: string): Promise<ActionState> {
     if (!job) return { error: "Job not found" };
     const customer = first(job.customers);
     if (!customer?.email) return { error: "The customer has no email address. Add one on the customer profile." };
-    const brand = await loadEmailBrand(supabase);
+    const brand = await loadEmailBrand(db);
     const { subject, html } = jobConfirmationEmail(brand, {
       contactName: job.contact_person ?? customer.contact_person,
       jobNumber: job.job_number ?? "",
@@ -227,7 +227,7 @@ export async function sendJobConfirmation(jobId: string): Promise<ActionState> {
       po: job.purchase_order_number,
       notes: job.customer_notes,
     });
-    const res = await sendLoggedEmail(supabase, user.id, {
+    const res = await sendLoggedEmail(db, user.id, {
       type: "job_confirmation",
       to: customer.email,
       subject,
@@ -258,8 +258,8 @@ export async function generateInvoiceDraft(jobId: string, payload: { extraRates:
     const id = z.uuid().parse(jobId);
     const extraRates = ratesSchema.parse(payload.extraRates ?? {});
     const description = z.string().trim().max(2000).parse(payload.description ?? "");
-    const supabase = await createClient();
-    const data = await loadJobBilling(supabase, id);
+    const db = await createClient();
+    const data = await loadJobBilling(db, id);
     if (!data) return { error: "Job not found" };
 
     const input = { job: data.billingJob, equipment: data.equipment, cards: data.cards, defaults: data.defaults, extraRates };
@@ -272,7 +272,7 @@ export async function generateInvoiceDraft(jobId: string, payload: { extraRates:
     const result = calculateInvoice(input);
     if (!result.lines.length || result.subtotal <= 0) return { error: "Nothing to invoice — check the job card hours and rates." };
 
-    const { data: invoiceId, error } = await supabase.rpc("create_invoice_from_job", {
+    const { data: invoiceId, error } = await db.rpc("create_invoice_from_job", {
       p_job_id: id,
       p_invoice: { description: description || null, vat_rate: data.defaults.vatRate },
       p_items: result.lines.map((l) => ({
@@ -299,10 +299,10 @@ export async function suggestDescription(jobId: string, extraRates: Record<strin
   try {
     const user = await assertUser(STAFF);
     if (!rateLimit(`ai:${user.id}`, 20, 60_000).ok) return { error: "Too many AI requests — wait a moment." };
-    const supabase = await createClient();
-    const data = await loadJobBilling(supabase, z.uuid().parse(jobId));
+    const db = await createClient();
+    const data = await loadJobBilling(db, z.uuid().parse(jobId));
     if (!data) return { error: "Job not found" };
-    const { data: s } = await supabase.from("company_settings").select("ai_enabled").eq("id", 1).single();
+    const { data: s } = await db.from("company_settings").select("ai_enabled").eq("id", 1).single();
     const result = calculateInvoice({ job: data.billingJob, equipment: data.equipment, cards: data.cards, defaults: data.defaults, extraRates: ratesSchema.parse(extraRates ?? {}) });
     return await suggestInvoiceDescription({ job: data.billingJob, equipment: data.equipment, result, workDescription: data.job.description, useAi: Boolean(s?.ai_enabled) });
   } catch (e) {

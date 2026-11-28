@@ -5,8 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, ADMIN } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { sendPasswordReset, setOperatorActive, setUserActive } from "@/lib/actions/users";
+import { createClient } from "@/lib/db/server";
+import { setOperatorActive, setTemporaryPassword, setUserActive } from "@/lib/actions/users";
 import { OPERATOR_TYPES } from "@/lib/constants";
 import { formatDate, relativeTime, todayISO } from "@/lib/format";
 import { CreateUserDialog, OperatorDialog, RoleSelect } from "./user-dialogs";
@@ -15,10 +15,10 @@ export const metadata: Metadata = { title: "Users" };
 
 export default async function UsersPage() {
   const me = await requireUser(ADMIN);
-  const supabase = await createClient();
+  const db = await createClient();
   const [{ data: profiles }, { data: operators }] = await Promise.all([
-    supabase.from("profiles").select("*").order("is_active", { ascending: false }).order("full_name"),
-    supabase.from("operators").select("*, profiles(full_name, email)").order("is_active", { ascending: false }).order("full_name"),
+    db.from("profiles").select("*").order("is_active", { ascending: false }).order("full_name"),
+    db.from("operators").select("*, profiles(full_name, email)").order("is_active", { ascending: false }).order("full_name"),
   ]);
   const logins = (profiles ?? []).filter((p) => p.role === "operator" && p.is_active).map((p) => ({ id: p.id, full_name: p.full_name }));
   const soon = todayISO(60);
@@ -41,7 +41,7 @@ export default async function UsersPage() {
                 <TD className="text-right">
                   {p.id !== me.id && (
                     <span className="inline-flex gap-1">
-                      <ActionButton size="sm" variant="ghost" action={sendPasswordReset.bind(null, p.id)}>Reset password</ActionButton>
+                      <ActionButton size="sm" variant="ghost" action={setTemporaryPassword.bind(null, p.id)} confirm={{ title: `Reset password for ${p.full_name}?`, description: "A new temporary password is generated and shown to you once. Their current password stops working.", confirmLabel: "Generate password" }}>Reset password</ActionButton>
                       <ActionButton
                         size="sm"
                         variant={p.is_active ? "danger-outline" : "outline"}

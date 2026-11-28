@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertUser, ADMIN, STAFF } from "@/lib/auth";
-import { createClient, type SupabaseServer } from "@/lib/supabase/server";
+import { createClient, type DbServer } from "@/lib/db/server";
 import { friendlyError, type ActionState } from "@/lib/action-state";
 import { loadInvoiceForPdf } from "@/lib/pdf/data";
 import { loadPdfCompany } from "@/lib/pdf/shared";
@@ -46,11 +46,11 @@ export async function saveInvoiceDraft(invoiceId: string, payload: z.input<typeo
     const parsed = draftSchema.safeParse(payload);
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the invoice" };
     const v = parsed.data;
-    const supabase = await createClient();
-    const { data: inv } = await supabase.from("invoices").select("status").eq("id", id).single();
+    const db = await createClient();
+    const { data: inv } = await db.from("invoices").select("status").eq("id", id).single();
     if (!inv || !["draft", "awaiting_approval"].includes(inv.status)) return { error: "Only draft invoices can be edited." };
 
-    const { error } = await supabase
+    const { error } = await db
       .from("invoices")
       .update({
         description: v.description || null,
@@ -64,18 +64,18 @@ export async function saveInvoiceDraft(invoiceId: string, payload: z.input<typeo
       .eq("id", id);
     if (error) return { error: friendlyError(error) };
 
-    const { data: existing } = await supabase.from("invoice_items").select("id").eq("invoice_id", id);
+    const { data: existing } = await db.from("invoice_items").select("id").eq("invoice_id", id);
     const keep = new Set(v.lines.map((l) => l.id).filter(Boolean));
     const remove = (existing ?? []).filter((x) => !keep.has(x.id)).map((x) => x.id);
     if (remove.length) {
-      const { error: e1 } = await supabase.from("invoice_items").delete().in("id", remove);
+      const { error: e1 } = await db.from("invoice_items").delete().in("id", remove);
       if (e1) return { error: friendlyError(e1) };
     }
     for (const [i, l] of v.lines.entries()) {
       const row = { line_type: l.line_type, description: l.description, quantity: l.quantity, unit: l.unit || null, unit_price: l.unit_price, sort_order: i + 1 };
       const { error: e2 } = l.id
-        ? await supabase.from("invoice_items").update(row).eq("id", l.id).eq("invoice_id", id)
-        : await supabase.from("invoice_items").insert({ ...row, invoice_id: id });
+        ? await db.from("invoice_items").update(row).eq("id", l.id).eq("invoice_id", id)
+        : await db.from("invoice_items").insert({ ...row, invoice_id: id });
       if (e2) return { error: friendlyError(e2) };
     }
     revalidate(id);
@@ -85,9 +85,9 @@ export async function saveInvoiceDraft(invoiceId: string, payload: z.input<typeo
   }
 }
 
-async function rpc(fn: (s: SupabaseServer) => PromiseLike<{ error: unknown }>, id: string, message: string): Promise<ActionState> {
-  const supabase = await createClient();
-  const { error } = await fn(supabase);
+async function rpc(fn: (s: DbServer) => PromiseLike<{ error: unknown }>, id: string, message: string): Promise<ActionState> {
+  const db = await createClient();
+  const { error } = await fn(db);
   if (error) return { error: friendlyError(error) };
   revalidate(id);
   return { ok: true, message };
@@ -107,13 +107,13 @@ export async function approveInvoice(invoiceId: string): Promise<ActionState> {
   try {
     const user = await assertUser(ADMIN);
     const id = z.uuid().parse(invoiceId);
-    const supabase = await createClient();
-    const { data: number, error } = await supabase.rpc("approve_invoice", { p_invoice_id: id });
+    const db = await createClient();
+    const { data: number, error } = await db.rpc("approve_invoice", { p_invoice_id: id });
     if (error) return { error: friendlyError(error) };
     revalidate(id);
-    const { data: s } = await supabase.from("company_settings").select("allow_financial_emails, auto_send_invoice_on_approval").eq("id", 1).single();
+    const { data: s } = await db.from("company_settings").select("allow_financial_emails, auto_send_invoice_on_approval").eq("id", 1).single();
     if (s?.allow_financial_emails && s.auto_send_invoice_on_approval) {
-      const sent = await emailInvoiceInternal(supabase, user.id, id, false);
+      const sent = await emailInvoiceInternal(db, user.id, id, false);
       return sent.error ? { ok: true, message: `Approved as ${number}, but auto-send failed: ${sent.error}` } : { ok: true, message: `Approved as ${number} and emailed to the customer` };
     }
     return { ok: true, message: `Invoice approved as ${number}` };
@@ -154,13 +154,13 @@ export async function recordPayment(invoiceId: string, amountPaid: number, paidA
   }
 }
 
-async function emailInvoiceInternal(supabase: SupabaseServer, userId: string, id: string, reminder: boolean): Promise<{ error?: string; message?: string }> {
-  const { data: inv } = await supabase.from("invoices").select("id, invoice_number, status, billing_email, contact_person, total, amount_paid, due_date, purchase_order_number, jobs(job_number), customers(email)").eq("id", id).single();
+async function emailInvoiceInternal(db: DbServer, userId: string, id: string, reminder: boolean): Promise<{ error?: string; message?: string }> {
+  const { data: inv } = await db.from("invoices").select("id, invoice_number, status, billing_email, contact_person, total, amount_paid, due_date, purchase_order_number, jobs(job_number), customers(email)").eq("id", id).single();
   if (!inv?.invoice_number) return { error: "Approve the invoice before emailing it." };
   if (inv.status === "cancelled") return { error: "Cancelled invoices cannot be emailed." };
   const to = inv.billing_email || first(inv.customers)?.email;
   if (!to) return { error: "No billing email for this customer." };
-  const [brand, co, pdfData] = await Promise.all([loadEmailBrand(supabase), loadPdfCompany(supabase), loadInvoiceForPdf(supabase, id)]);
+  const [brand, co, pdfData] = await Promise.all([loadEmailBrand(db), loadPdfCompany(db), loadInvoiceForPdf(db, id)]);
   const pdf = await renderInvoicePdf(co, pdfData!);
   const { subject, html } = invoiceEmail(brand, {
     contactName: inv.contact_person,
@@ -172,7 +172,7 @@ async function emailInvoiceInternal(supabase: SupabaseServer, userId: string, id
     reminder,
     balance: Number(inv.total) - Number(inv.amount_paid),
   });
-  const res = await sendLoggedEmail(supabase, userId, {
+  const res = await sendLoggedEmail(db, userId, {
     type: reminder ? "invoice_reminder" : "invoice",
     to,
     subject,
@@ -184,8 +184,8 @@ async function emailInvoiceInternal(supabase: SupabaseServer, userId: string, id
     attachments: [{ filename: `${inv.invoice_number}.pdf`, content: pdf }],
   });
   if (!res.ok) return { error: res.error ?? "Email failed" };
-  if (!reminder && inv.status === "approved") await supabase.rpc("mark_invoice_sent", { p_invoice_id: id });
-  await supabase.rpc("log_activity", {
+  if (!reminder && inv.status === "approved") await db.rpc("mark_invoice_sent", { p_invoice_id: id });
+  await db.rpc("log_activity", {
     p_entity_type: "invoice", p_entity_id: id, p_entity_label: inv.invoice_number, p_action: "emailed",
     p_summary: `${reminder ? "Payment reminder" : "Invoice"} ${inv.invoice_number} emailed to ${to}${res.status === "simulated" ? " (simulated)" : ""}`,
   });
@@ -197,8 +197,8 @@ export async function emailInvoice(invoiceId: string, reminder = false): Promise
     const user = await assertUser(ADMIN);
     if (!rateLimit(`email:${user.id}`, 30, 60 * 60_000).ok) return { error: "Email limit reached. Try again later." };
     const id = z.uuid().parse(invoiceId);
-    const supabase = await createClient();
-    const res = await emailInvoiceInternal(supabase, user.id, id, reminder);
+    const db = await createClient();
+    const res = await emailInvoiceInternal(db, user.id, id, reminder);
     revalidate(id);
     return res.error ? { error: res.error } : { ok: true, message: res.message };
   } catch (e) {
@@ -219,8 +219,8 @@ export async function importPayments(_prev: ActionState, formData: FormData): Pr
     } catch (e) {
       return { error: e instanceof Error ? e.message : "Could not read the file." };
     }
-    const supabase = await createClient();
-    const { data: invoices } = await supabase.from("invoices").select("id, invoice_number, amount_paid").in("invoice_number", updates.map((u) => u.invoiceNumber));
+    const db = await createClient();
+    const { data: invoices } = await db.from("invoices").select("id, invoice_number, amount_paid").in("invoice_number", updates.map((u) => u.invoiceNumber));
     const byNumber = new Map((invoices ?? []).map((i) => [i.invoice_number, i]));
     let updated = 0;
     const problems: string[] = [];
@@ -231,7 +231,7 @@ export async function importPayments(_prev: ActionState, formData: FormData): Pr
         continue;
       }
       if (Number(inv.amount_paid) === u.amountPaid) continue;
-      const { error } = await supabase.rpc("record_invoice_payment", { p_invoice_id: inv.id, p_amount_paid: u.amountPaid, p_paid_at: u.paidAt ?? new Date().toISOString().slice(0, 10) });
+      const { error } = await db.rpc("record_invoice_payment", { p_invoice_id: inv.id, p_amount_paid: u.amountPaid, p_paid_at: u.paidAt ?? new Date().toISOString().slice(0, 10) });
       if (error) problems.push(`${u.invoiceNumber}: ${friendlyError(error)}`);
       else updated++;
     }

@@ -24,7 +24,6 @@ function useDialog(fn: (p: ActionState, f: FormData) => Promise<ActionState>) {
 
 export function CreateUserDialog({ unlinkedOperators }: { unlinkedOperators: { id: string; full_name: string }[] }) {
   const { open, setOpen, state, action, actionPending } = useDialog(createUser);
-  const [method, setMethod] = React.useState("password");
   const [role, setRole] = React.useState("operator");
   const fe = state?.fieldErrors ?? {};
   return (
@@ -54,17 +53,9 @@ export function CreateUserDialog({ unlinkedOperators }: { unlinkedOperators: { i
                 </Select>
               </Field>
             )}
-            <Field label="How should they sign in?" name="method">
-              <Select id="method" name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
-                <option value="password">Set a temporary password now</option>
-                <option value="invite">Email an invitation link</option>
-              </Select>
+            <Field label="Temporary password" name="password" hint="At least 10 characters. They can change it under their profile menu.">
+              <Input id="password" name="password" type="text" minLength={10} autoComplete="off" required />
             </Field>
-            {method === "password" && (
-              <Field label="Temporary password" name="password" hint="At least 10 characters. They can change it under their profile.">
-                <Input id="password" name="password" type="text" minLength={10} autoComplete="off" required />
-              </Field>
-            )}
             <FormMessage state={state} />
             <div className="flex justify-end"><SubmitButton>Create account</SubmitButton></div>
           </ActionForm>

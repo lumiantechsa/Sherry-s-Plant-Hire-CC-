@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { assertUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { friendlyError, validationError, type ActionState } from "@/lib/action-state";
 import { isRedirectError } from "@/lib/redirect";
 import { formToObject, zEmail, zInt, zOptNumber, zOptUuid, zRequired, zText, zUuid } from "@/lib/validation";
@@ -30,13 +30,13 @@ export async function saveCustomer(_prev: ActionState, formData: FormData): Prom
     const parsed = customerSchema.safeParse(formToObject(formData));
     if (!parsed.success) return validationError(parsed.error);
     const { id, ...values } = parsed.data;
-    const supabase = await createClient();
+    const db = await createClient();
     let customerId = id;
     if (id) {
-      const { error } = await supabase.from("customers").update(values).eq("id", id);
+      const { error } = await db.from("customers").update(values).eq("id", id);
       if (error) return { error: friendlyError(error) };
     } else {
-      const { data, error } = await supabase.from("customers").insert({ ...values, created_by: user.id }).select("id").single();
+      const { data, error } = await db.from("customers").insert({ ...values, created_by: user.id }).select("id").single();
       if (error) return { error: friendlyError(error) };
       customerId = data.id;
     }
@@ -51,8 +51,8 @@ export async function saveCustomer(_prev: ActionState, formData: FormData): Prom
 export async function setCustomerActive(id: string, active: boolean): Promise<ActionState> {
   try {
     await assertUser(STAFF);
-    const supabase = await createClient();
-    const { error } = await supabase.from("customers").update({ is_active: active }).eq("id", z.uuid().parse(id));
+    const db = await createClient();
+    const { error } = await db.from("customers").update({ is_active: active }).eq("id", z.uuid().parse(id));
     if (error) return { error: friendlyError(error) };
     revalidatePath(`/customers/${id}`);
     return { message: active ? "Customer re-activated" : "Customer archived" };
@@ -77,10 +77,10 @@ export async function saveSite(_prev: ActionState, formData: FormData): Promise<
     const parsed = siteSchema.safeParse(formToObject(formData));
     if (!parsed.success) return validationError(parsed.error);
     const { id, ...values } = parsed.data;
-    const supabase = await createClient();
+    const db = await createClient();
     const { error } = id
-      ? await supabase.from("customer_sites").update(values).eq("id", id)
-      : await supabase.from("customer_sites").insert(values);
+      ? await db.from("customer_sites").update(values).eq("id", id)
+      : await db.from("customer_sites").insert(values);
     if (error) return { error: friendlyError(error) };
     revalidatePath(`/customers/${values.customer_id}`);
     return { ok: true, message: id ? "Site updated" : "Site added" };
@@ -92,8 +92,8 @@ export async function saveSite(_prev: ActionState, formData: FormData): Promise<
 export async function setSiteActive(id: string, customerId: string, active: boolean): Promise<ActionState> {
   try {
     await assertUser(STAFF);
-    const supabase = await createClient();
-    const { error } = await supabase.from("customer_sites").update({ is_active: active }).eq("id", z.uuid().parse(id));
+    const db = await createClient();
+    const { error } = await db.from("customer_sites").update({ is_active: active }).eq("id", z.uuid().parse(id));
     if (error) return { error: friendlyError(error) };
     revalidatePath(`/customers/${customerId}`);
     return { message: "Site updated" };

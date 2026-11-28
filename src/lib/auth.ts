@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import type { Database } from "@/types/database";
 
 export type Role = Database["public"]["Enums"]["app_role"];
@@ -20,18 +20,18 @@ export const ADMIN: Role[] = ["admin"];
 
 /** Resolves the signed-in, active user (once per request). */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const supabase = await createClient();
+  const db = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) return null;
 
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  const { data: profile } = await db.from("profiles").select("*").eq("id", user.id).maybeSingle();
   if (!profile || !profile.is_active) return null;
 
   let operatorId: string | null = null;
   if (profile.role === "operator") {
-    const { data: op } = await supabase.from("operators").select("id").eq("profile_id", user.id).maybeSingle();
+    const { data: op } = await db.from("operators").select("id").eq("profile_id", user.id).maybeSingle();
     operatorId = op?.id ?? null;
   }
   return { id: user.id, email: user.email ?? profile.email, role: profile.role, profile, operatorId };

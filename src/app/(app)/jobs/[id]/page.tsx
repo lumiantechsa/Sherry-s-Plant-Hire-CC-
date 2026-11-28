@@ -11,7 +11,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { sendJobConfirmation, transitionJob } from "@/lib/actions/jobs";
 import { HIRE_TYPES, RATE_TYPE, type HireType, type JobStatus } from "@/lib/constants";
 import { formatDate, formatDateTime, formatMoney, formatTime, todayISO } from "@/lib/format";
@@ -20,8 +20,8 @@ import { OpenCardControl } from "./job-actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("jobs").select("job_number").eq("id", id).maybeSingle();
+  const db = await createClient();
+  const { data } = await db.from("jobs").select("job_number").eq("id", id).maybeSingle();
   return { title: data?.job_number ?? "Job" };
 }
 
@@ -37,8 +37,8 @@ const STEPS: { label: string; reached: JobStatus[] }[] = [
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(STAFF);
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: job } = await supabase
+  const db = await createClient();
+  const { data: job } = await db
     .from("jobs")
     .select(
       `*, customers(id, name, email, phone), operators(full_name, phone), created_by_profile:profiles!jobs_created_by_fkey(full_name),
@@ -53,14 +53,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const cardIds = job.job_cards.map((c) => c.id);
   const invoiceIds = job.invoices.map((i) => i.id);
   const [{ data: logs }, { data: emails }] = await Promise.all([
-    supabase
+    db
       .from("audit_logs")
       .select("id, occurred_at, actor_name, entity_type, entity_id, entity_label, action, summary, changes")
       .in("entity_id", [id, ...cardIds, ...invoiceIds])
       .in("action", ["created", "status_changed", "generated", "approved", "sent", "payment_recorded", "cancelled", "returned", "override", "rate_changed", "hours_changed", "emailed"])
       .order("occurred_at", { ascending: false })
       .limit(40),
-    supabase.from("email_logs").select("id, email_type, recipient, status, created_at, error").eq("entity_id", id).order("created_at", { ascending: false }),
+    db.from("email_logs").select("id, email_type, recipient, status, created_at, error").eq("entity_id", id).order("created_at", { ascending: false }),
   ]);
 
   const customer = first(job.customers);

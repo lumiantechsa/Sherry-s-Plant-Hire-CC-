@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/empty-state";
 import { Card } from "@/components/ui/card";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { globalSearch } from "@/lib/search";
 
 export const metadata: Metadata = { title: "Search" };
@@ -15,8 +15,8 @@ const GROUP_LABEL = { job: "Jobs", customer: "Customers", invoice: "Invoices", e
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await requireUser(STAFF);
   const { q = "" } = await searchParams;
-  const supabase = await createClient();
-  const results = await globalSearch(supabase, q, 20);
+  const db = await createClient();
+  const results = await globalSearch(db, q, 20);
   const groups = Object.entries(GROUP_LABEL)
     .map(([type, label]) => ({ type, label, items: results.filter((r) => r.type === type) }))
     .filter((g) => g.items.length);

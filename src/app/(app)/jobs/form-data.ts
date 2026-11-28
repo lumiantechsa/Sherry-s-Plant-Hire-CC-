@@ -1,19 +1,19 @@
 import "server-only";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 import { first } from "@/lib/utils";
 
-export async function loadJobFormData(supabase: SupabaseServer) {
+export async function loadJobFormData(db: DbServer) {
   const [customers, sites, equipment, rates, operators, settings] = await Promise.all([
-    supabase.from("customers").select("id, name, contact_person, phone, default_transport_rate").eq("is_active", true).order("name"),
-    supabase.from("customer_sites").select("id, customer_id, name, address, contact_person, contact_phone").eq("is_active", true).order("name"),
-    supabase
+    db.from("customers").select("id, name, contact_person, phone, default_transport_rate").eq("is_active", true).order("name"),
+    db.from("customer_sites").select("id, customer_id, name, address, contact_person, contact_phone").eq("is_active", true).order("name"),
+    db
       .from("equipment")
       .select("id, name, asset_number, status, hourly_rate, daily_rate, weekly_rate, transport_rate, default_operator_id, current_job:jobs!equipment_current_job_fk(job_number)")
       .eq("is_active", true)
       .order("asset_number"),
-    supabase.from("equipment_rates").select("equipment_id, customer_id, hourly_rate, daily_rate, weekly_rate, transport_rate"),
-    supabase.from("operators").select("id, full_name").eq("is_active", true).order("full_name"),
-    supabase.from("company_settings").select("default_minimum_hours").eq("id", 1).single(),
+    db.from("equipment_rates").select("equipment_id, customer_id, hourly_rate, daily_rate, weekly_rate, transport_rate"),
+    db.from("operators").select("id, full_name").eq("is_active", true).order("full_name"),
+    db.from("company_settings").select("default_minimum_hours").eq("id", 1).single(),
   ]);
   return {
     customers: customers.data ?? [],

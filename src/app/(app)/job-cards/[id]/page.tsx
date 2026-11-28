@@ -10,7 +10,7 @@ import { JobCardStatusBadge } from "@/components/app/status-badges";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { requireUser, isStaff } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { approveJobCard, emailJobCardCopy, overrideJobCard, relockJobCard, returnJobCard } from "@/lib/actions/job-cards";
 import { signedUrls } from "@/lib/storage";
 import { first } from "@/lib/utils";
@@ -18,16 +18,16 @@ import { JobCardForm } from "./job-card-form";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("job_cards").select("card_number").eq("id", id).maybeSingle();
+  const db = await createClient();
+  const { data } = await db.from("job_cards").select("card_number").eq("id", id).maybeSingle();
   return { title: data?.card_number ?? "Job card" };
 }
 
 export default async function JobCardPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: card } = await supabase
+  const db = await createClient();
+  const { data: card } = await db
     .from("job_cards")
     .select("*, operators(full_name), job_card_entries(*), job_card_signatures(*), job_card_photos(*)")
     .eq("id", id)
@@ -35,8 +35,8 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
   if (!card) notFound();
 
   const staff = isStaff(user.role);
-  const { data: job } = await supabase.from("operator_jobs").select("*").eq("id", card.job_id).maybeSingle();
-  const photoUrls = await signedUrls(supabase, "job-cards", card.job_card_photos.map((p) => p.storage_path));
+  const { data: job } = await db.from("operator_jobs").select("*").eq("id", card.job_id).maybeSingle();
+  const photoUrls = await signedUrls(db, "job-cards", card.job_card_photos.map((p) => p.storage_path));
   const formProps = {
     card: { ...card, fuel_litres: card.fuel_litres != null ? Number(card.fuel_litres) : null },
     job: {
@@ -68,7 +68,7 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const { data: logs } = await supabase
+  const { data: logs } = await db
     .from("audit_logs")
     .select("id, occurred_at, actor_name, entity_type, entity_id, entity_label, action, summary, changes")
     .or(`entity_id.eq.${id},metadata->>parent_id.eq.${id}`)

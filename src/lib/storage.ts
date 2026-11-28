@@ -1,5 +1,5 @@
 import "server-only";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic"];
 export const DOC_TYPES = [...IMAGE_TYPES, "application/pdf"];
@@ -9,10 +9,10 @@ export function extFor(mime: string) {
 }
 
 /** Signed URLs (1 hour) for private files; respects storage RLS of the caller. */
-export async function signedUrls(supabase: SupabaseServer, bucket: string, paths: string[]) {
+export async function signedUrls(db: DbServer, bucket: string, paths: string[]) {
   const unique = [...new Set(paths.filter(Boolean))];
   if (!unique.length) return new Map<string, string>();
-  const { data } = await supabase.storage.from(bucket).createSignedUrls(unique, 3600);
+  const { data } = await db.storage.from(bucket).createSignedUrls(unique, 3600);
   return new Map<string, string>((data ?? []).filter((d) => d.signedUrl && d.path).map((d) => [d.path as string, d.signedUrl as string]));
 }
 

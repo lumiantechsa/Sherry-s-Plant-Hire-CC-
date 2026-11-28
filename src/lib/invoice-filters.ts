@@ -1,5 +1,5 @@
 import "server-only";
-import type { SupabaseServer } from "@/lib/supabase/server";
+import type { DbServer } from "@/lib/db/server";
 import { INVOICE_STATUSES, type InvoiceStatus } from "@/lib/constants";
 import { escapeFilterValue } from "@/lib/utils";
 
@@ -16,8 +16,8 @@ export interface InvoiceFilters {
 const isDate = (v?: string) => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
 
 /** Shared by the invoice list and the accounting export so both see the same rows. */
-export function invoiceQuery(supabase: SupabaseServer, f: InvoiceFilters, select: string) {
-  let q = supabase.from("invoices").select(select).order("invoice_date", { ascending: false }).order("created_at", { ascending: false }).limit(1000);
+export function invoiceQuery(db: DbServer, f: InvoiceFilters, select: string) {
+  let q = db.from("invoices").select(select).order("invoice_date", { ascending: false }).order("created_at", { ascending: false }).limit(1000);
   if (f.status === "outstanding") q = q.in("status", ["approved", "sent", "partially_paid", "overdue"]);
   else if (f.status === "unapproved") q = q.in("status", ["draft", "awaiting_approval"]);
   else if (f.status && INVOICE_STATUSES.includes(f.status as InvoiceStatus)) q = q.eq("status", f.status as InvoiceStatus);

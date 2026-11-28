@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, STAFF } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { setEquipmentActive } from "@/lib/actions/equipment";
 import { signedUrls } from "@/lib/storage";
 import { EQUIPMENT_STATUS, RATE_TYPE } from "@/lib/constants";
@@ -20,30 +20,30 @@ import { CustomerRates, StatusDialog } from "./equipment-actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("equipment").select("name").eq("id", id).maybeSingle();
+  const db = await createClient();
+  const { data } = await db.from("equipment").select("name").eq("id", id).maybeSingle();
   return { title: data?.name ?? "Equipment" };
 }
 
 export default async function EquipmentProfile({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(STAFF);
   const { id } = await params;
-  const supabase = await createClient();
+  const db = await createClient();
   const [{ data: e }, { data: summary }, { data: history }, { data: statusLog }, { data: rates }, { data: customers }] = await Promise.all([
-    supabase.from("equipment").select("*, operators(full_name), current_job:jobs!equipment_current_job_fk(id, job_number, site_name, status, customers(name), operators(full_name))").eq("id", id).maybeSingle(),
-    supabase.from("equipment_summary").select("*").eq("id", id).maybeSingle(),
-    supabase
+    db.from("equipment").select("*, operators(full_name), current_job:jobs!equipment_current_job_fk(id, job_number, site_name, status, customers(name), operators(full_name))").eq("id", id).maybeSingle(),
+    db.from("equipment_summary").select("*").eq("id", id).maybeSingle(),
+    db
       .from("job_equipment")
       .select("id, rate_type, rate, jobs!inner(id, job_number, status, start_date, actual_completion_date, site_name, customers(name))")
       .eq("equipment_id", id)
       .order("created_at", { ascending: false })
       .limit(25),
-    supabase.from("equipment_status_history").select("id, from_status, to_status, reason, changed_at, profiles(full_name), jobs(job_number)").eq("equipment_id", id).order("changed_at", { ascending: false }).limit(15),
-    supabase.from("equipment_rates").select("*, customers(name)").eq("equipment_id", id),
-    supabase.from("customers").select("id, name").eq("is_active", true).order("name"),
+    db.from("equipment_status_history").select("id, from_status, to_status, reason, changed_at, profiles(full_name), jobs(job_number)").eq("equipment_id", id).order("changed_at", { ascending: false }).limit(15),
+    db.from("equipment_rates").select("*, customers(name)").eq("equipment_id", id),
+    db.from("customers").select("id, name").eq("is_active", true).order("name"),
   ]);
   if (!e) notFound();
-  const photo = e.photo_path ? (await signedUrls(supabase, "equipment", [e.photo_path])).get(e.photo_path) : null;
+  const photo = e.photo_path ? (await signedUrls(db, "equipment", [e.photo_path])).get(e.photo_path) : null;
   const job = first(e.current_job);
 
   return (

@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "16mb" },
   },
-  serverExternalPackages: ["@react-pdf/renderer"],
+  serverExternalPackages: ["@react-pdf/renderer", "@electric-sql/pglite"],
+  outputFileTracingIncludes: { "/**": ["./db/**/*.sql"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
