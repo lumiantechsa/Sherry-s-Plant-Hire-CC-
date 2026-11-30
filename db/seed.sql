@@ -63,6 +63,8 @@ select pg_temp.create_user('a0000000-0000-4000-8000-000000000002', 'nadia@demo.s
 select pg_temp.create_user('a0000000-0000-4000-8000-000000000003', 'sipho@demo.sherrysplanthire.co.za', 'Sipho Ndlovu', 'operator', '+27 72 555 0201');
 select pg_temp.create_user('a0000000-0000-4000-8000-000000000004', 'thabo@demo.sherrysplanthire.co.za', 'Thabo Mokoena', 'operator', '+27 73 555 0202');
 select pg_temp.create_user('a0000000-0000-4000-8000-000000000005', 'johan@demo.sherrysplanthire.co.za', 'Johan Botha', 'operator', '+27 83 555 0203');
+-- Quick-access login: username "Test", password "Test" (full management access)
+select pg_temp.create_user('a0000000-0000-4000-8000-000000000009', 'test', 'Test', 'admin', null);
 
 select pg_temp.act_as('a0000000-0000-4000-8000-000000000001');
 

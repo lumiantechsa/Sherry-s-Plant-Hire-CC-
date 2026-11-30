@@ -10,8 +10,8 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <ActionForm action={action} pending={actionPending} className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next ?? ""} />
-      <Field label="Email" name="email">
-        <Input id="email" name="email" type="email" autoComplete="email" required className="h-12 text-base" />
+      <Field label="Username or email" name="email">
+        <Input id="email" name="email" type="text" autoComplete="username" autoCapitalize="none" required className="h-12 text-base" />
       </Field>
       <Field label="Password" name="password">
         <Input id="password" name="password" type="password" autoComplete="current-password" required className="h-12 text-base" />

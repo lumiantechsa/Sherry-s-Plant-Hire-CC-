@@ -17,7 +17,7 @@ function safeNext(next: unknown) {
 }
 
 const signInSchema = z.object({
-  email: z.email("Enter a valid email address").max(254),
+  email: z.string().min(1, "Enter your username or email").max(254),
   password: z.string().min(1, "Enter your password").max(200),
 });
 
@@ -34,7 +34,7 @@ export async function signIn(_prev: ActionState, formData: FormData): Promise<Ac
 
   const db = await createClient();
   const { data, error } = await db.auth.signInWithPassword(parsed.data);
-  if (error || !data.user) return { error: "Incorrect email or password." };
+  if (error || !data.user) return { error: "Incorrect username or password." };
 
   const { data: profile } = await db.from("profiles").select("role, is_active").eq("id", data.user.id).maybeSingle();
   if (!profile || !profile.is_active) {

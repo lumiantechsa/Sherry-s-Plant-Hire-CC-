@@ -89,7 +89,11 @@ npm run dev
 
 Open http://localhost:3000. The first request takes about 2 seconds while the database loads.
 
-### Demo logins (password `SherryDemo2026!`)
+### Logins
+
+**Quick access: username `Test`, password `Test`** (full management access).
+
+Role demo accounts (password `SherryDemo2026!`):
 
 | User | Role | Try |
 |---|---|---|

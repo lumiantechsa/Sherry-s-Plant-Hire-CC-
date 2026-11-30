@@ -9,6 +9,8 @@ import { hashPassword } from "./password";
  * system needs no external database. Data resets when the server restarts.
  */
 export const DEMO_PASSWORD = "SherryDemo2026!";
+/** Quick-access login: username "Test", password "Test". */
+const TEST_LOGIN = "Test";
 const SEED_PLACEHOLDER = ["", "seed", ""].join("$");
 const TIMEZONE = (process.env.NEXT_PUBLIC_APP_TIMEZONE ?? "Africa/Johannesburg").replace(/[^A-Za-z_/+-]/g, "");
 
@@ -38,6 +40,7 @@ async function init(): Promise<PGlite> {
   const withDemo = process.env.SPH_SKIP_DEMO_DATA !== "1";
   if (withDemo) {
     await db.exec(fs.readFileSync(path.join(dir, "seed.sql"), "utf8"));
+    await db.query("update auth.users set encrypted_password = $1 where email = 'test'", [hashPassword(TEST_LOGIN)]);
     await db.query("update auth.users set encrypted_password = $1 where encrypted_password = $2", [hashPassword(DEMO_PASSWORD), SEED_PLACEHOLDER]);
   }
   await db.exec(`select set_config('request.jwt.claims', '', false); set timezone to '${TIMEZONE}'`);
