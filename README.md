@@ -89,18 +89,11 @@ npm run dev
 
 Open http://localhost:3000. The first request takes about 2 seconds while the database loads.
 
-### Logins
+### Login
 
-**Quick access: username `Test`, password `Test`** (full management access).
+**Username `Test`, password `Test`.** This is the only sign-in, and it has full access to the whole system.
 
-Role demo accounts (password `SherryDemo2026!`):
-
-| User | Role | Try |
-|---|---|---|
-| `ahmed@demo.sherrysplanthire.co.za` | Management | Approve the waiting invoice, reports, settings, audit log |
-| `nadia@demo.sherrysplanthire.co.za` | Office | Dashboard → *Awaiting invoice* → *Create invoice* |
-| `sipho@demo.sherrysplanthire.co.za` | Operator (phone) | *Continue today's job card* → sign → *Submit* |
-| `thabo@…`, `johan@…` | Operators | |
+The other demo people (Ahmed, Nadia Pillay, and the operators Sipho, Thabo and Johan) exist only as records, so their names appear on jobs, job cards and the audit trail. They cannot sign in. Management can still create real user accounts under **Users** later.
 
 The demo data includes 5 customers, 9 machines in every status, 3 active jobs (one with today's card open), 2 completed jobs awaiting invoice, 3 invoices (paid, sent, awaiting approval), a scheduled job and a draft job. Company details and banking in the seed are **placeholders**: change them under Settings. New users are created by management under **Users** with a temporary password. There is no email reset in this version; management uses *Reset password* to issue a new temporary one.
 
@@ -118,7 +111,7 @@ npm run lint
 npm test
 ```
 
-`npm test` runs the billing, accounting and **database security** tests (row-level security and workflow permissions) against the embedded database. With the app running on `:3000`, freshly started:
+`npm test` runs the billing, accounting and **database security** tests (row-level security and workflow permissions) against the embedded database. The browser tests sign in as each role, so start the app with role logins enabled first (`SPH_DEMO_ROLE_LOGINS=1 npm run dev`, password `SherryDemo2026!`):
 
 ```bash
 npm run test:e2e

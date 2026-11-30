@@ -41,7 +41,11 @@ async function init(): Promise<PGlite> {
   if (withDemo) {
     await db.exec(fs.readFileSync(path.join(dir, "seed.sql"), "utf8"));
     await db.query("update auth.users set encrypted_password = $1 where email = 'test'", [hashPassword(TEST_LOGIN)]);
-    await db.query("update auth.users set encrypted_password = $1 where encrypted_password = $2", [hashPassword(DEMO_PASSWORD), SEED_PLACEHOLDER]);
+    // Test / Test is the only login. The other demo people exist as records (names on jobs,
+    // job cards and history) but cannot sign in — unless SPH_DEMO_ROLE_LOGINS=1 (used by the
+    // automated role tests).
+    const roleLogins = process.env.SPH_DEMO_ROLE_LOGINS === "1";
+    await db.query("update auth.users set encrypted_password = $1 where encrypted_password = $2", [roleLogins ? hashPassword(DEMO_PASSWORD) : null, SEED_PLACEHOLDER]);
   }
   await db.exec(`select set_config('request.jwt.claims', '', false); set timezone to '${TIMEZONE}'`);
   console.info(`[db] embedded database ready in ${Date.now() - started} ms (${migrations.length} migrations${withDemo ? " + demo data" : ""})`);
