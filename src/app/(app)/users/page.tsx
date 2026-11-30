@@ -6,6 +6,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireUser, ADMIN } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
+import { runAs } from "@/lib/db/engine";
 import { setOperatorActive, setTemporaryPassword, setUserActive } from "@/lib/actions/users";
 import { OPERATOR_TYPES } from "@/lib/constants";
 import { formatDate, relativeTime, todayISO } from "@/lib/format";
@@ -16,6 +17,10 @@ export const metadata: Metadata = { title: "Users" };
 export default async function UsersPage() {
   const me = await requireUser(ADMIN);
   const db = await createClient();
+  // Accounts without a password (demo people kept only as records) cannot sign in.
+  const canSignIn = new Set(
+    await runAs({ kind: "service" }, async (tx) => (await tx.query<{ id: string }>("select id from auth.users where encrypted_password is not null")).rows.map((r) => r.id)),
+  );
   const [{ data: profiles }, { data: operators }] = await Promise.all([
     db.from("profiles").select("*").order("is_active", { ascending: false }).order("full_name"),
     db.from("operators").select("*, profiles(full_name, email)").order("is_active", { ascending: false }).order("full_name"),
@@ -36,7 +41,7 @@ export default async function UsersPage() {
                 <TD className="font-semibold">{p.full_name}{p.id === me.id && <span className="ml-1 text-xs text-muted">(you)</span>}</TD>
                 <TD className="text-muted">{p.email}</TD>
                 <TD><RoleSelect userId={p.id} role={p.role} disabled={p.id === me.id} /></TD>
-                <TD>{p.is_active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Disabled</Badge>}</TD>
+                <TD>{!p.is_active ? <Badge tone="danger">Disabled</Badge> : canSignIn.has(p.id) ? <Badge tone="success">Active</Badge> : <Badge>No login</Badge>}</TD>
                 <TD className="text-muted">{p.last_seen_at ? relativeTime(p.last_seen_at) : "Never"}</TD>
                 <TD className="text-right">
                   {p.id !== me.id && (
